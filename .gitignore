@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Web
+web/node_modules/
+web/dist/
+
+# Локальные данные и БД
+data/*.db
+data/*.db-journal
+data/*.db-wal
+*.env
+.env
+
+# macOS / IDE
+.DS_Store
+.vscode/
+.idea/
