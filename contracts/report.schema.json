@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UC-4 share report (draft 0.1.0)",
+  "description": "First-stage report from the calculation core. Percentages use a 0–100 scale.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["meta", "totals", "groups", "trace"],
+  "properties": {
+    "meta": { "$ref": "#/$defs/meta" },
+    "totals": { "$ref": "#/$defs/breakdown", "unevaluatedProperties": false },
+    "groups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "trace": {
+      "description": "Calculation counts for a valid input with unique MR keys.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_mr_count", "selected_mr_count"],
+      "properties": {
+        "input_mr_count": { "$ref": "#/$defs/count" },
+        "selected_mr_count": { "$ref": "#/$defs/count" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": null } } } } },
+      "then": { "properties": { "groups": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "mr" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "$ref": "#/$defs/mr_key" } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "project" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": "integer" } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "author" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["integer", "null"] } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "enum": ["release", "project_group", "role"] } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["string", "null"] } } } } } }
+    }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "share": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "mr_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "iid"],
+      "properties": {
+        "project_id": { "type": "integer" },
+        "iid": { "type": "integer" }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric_version", "contract_version", "metric", "measure", "scope", "group_by"],
+      "properties": {
+        "metric_version": { "const": "1.0.0" },
+        "contract_version": { "const": "0.1.0" },
+        "metric": { "enum": ["M1", "M2", "M3"] },
+        "measure": { "enum": ["churn", "added", "mr_count"] },
+        "scope": { "$ref": "#/$defs/scope" },
+        "group_by": { "enum": [null, "release", "project", "project_group", "author", "role", "mr"] }
+      },
+      "oneOf": [
+        { "properties": { "metric": { "const": "M1" }, "measure": { "const": "churn" } } },
+        { "properties": { "metric": { "const": "M2" }, "measure": { "const": "added" } } },
+        { "properties": { "metric": { "const": "M3" }, "measure": { "const": "mr_count" } } }
+      ]
+    },
+    "scope": {
+      "description": "Filters combine with AND. Within a filter, values combine with OR. A null filter is unrestricted. An empty array matches no MRs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage", "release_tags", "project_ids", "group_paths", "author_ids", "roles", "mr_keys"],
+      "properties": {
+        "coverage": { "enum": ["merged", "all"], "default": "merged" },
+        "release_tags": {
+          "description": "Effective release keys. The string unreleased represents untagged merged MRs. A null array item filters for untagged non-merged MRs.",
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "project_ids": {
+          "type": ["array", "null"],
+          "items": { "type": "integer" }
+        },
+        "group_paths": {
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "author_ids": {
+          "type": ["array", "null"],
+          "items": { "type": ["integer", "null"] }
+        },
+        "roles": {
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "mr_keys": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/mr_key" }
+        }
+      }
+    },
+    "amounts": {
+      "type": "object",
+      "required": ["added_lines", "removed_lines", "churn_lines", "mr_count", "measure_value"],
+      "properties": {
+        "added_lines": { "$ref": "#/$defs/count" },
+        "removed_lines": { "$ref": "#/$defs/count" },
+        "churn_lines": { "$ref": "#/$defs/count", "description": "Added plus removed lines." },
+        "mr_count": { "$ref": "#/$defs/count", "description": "Number of distinct (project_id, iid) pairs." },
+        "measure_value": {
+          "$ref": "#/$defs/count",
+          "description": "Value of the requested measure: churn_lines for M1, added_lines for M2, and mr_count for M3."
+        }
+      }
+    },
+    "category": {
+      "$ref": "#/$defs/amounts",
+      "unevaluatedProperties": false,
+      "required": ["share"],
+      "properties": {
+        "share": {
+          "$ref": "#/$defs/share",
+          "description": "Percentage of the parent (group or slice) measure attributed to this category, or null when the parent measure is zero."
+        }
+      }
+    },
+    "breakdown": {
+      "$ref": "#/$defs/amounts",
+      "required": ["categories"],
+      "properties": {
+        "categories": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ai_agent", "human", "unknown"],
+          "properties": {
+            "ai_agent": { "$ref": "#/$defs/category" },
+            "human": { "$ref": "#/$defs/category" },
+            "unknown": { "$ref": "#/$defs/category" }
+          }
+        }
+      }
+    },
+    "group": {
+      "$ref": "#/$defs/breakdown",
+      "unevaluatedProperties": false,
+      "required": ["key", "share_of_slice"],
+      "properties": {
+        "key": {
+          "description": "Effective release key, project ID, project group path, author ID, role, or composite MR key. Null represents an absent grouping value.",
+          "anyOf": [
+            { "type": ["string", "integer", "null"] },
+            { "$ref": "#/$defs/mr_key" }
+          ]
+        },
+        "share_of_slice": {
+          "$ref": "#/$defs/share",
+          "description": "Percentage of the slice measure contributed by the group, or null when the slice measure is zero."
+        }
+      }
+    }
+  }
+}
