@@ -1,0 +1,44 @@
+{
+  "_comment": "Мини-датасет для тестов, ожидаемые числа в README.md рядом",
+  "users": [
+    {"id": 1, "username": "alice", "name": "Алиса", "actor_type": "human", "role": "Developer"},
+    {"id": 2, "username": "ai-back", "name": "AI Backend", "actor_type": "ai_agent", "role": "Backend"},
+    {"id": 3, "username": "ai-front", "name": "AI Frontend", "actor_type": "ai_agent", "role": "Frontend"},
+    {"id": 4, "username": "ci-bot", "name": "CI", "actor_type": "unknown", "role": null},
+    {"id": 5, "username": "ghost-bot", "name": "Без маркировки", "role": null}
+  ],
+  "projects": [
+    {"id": 11, "path": "demo/app/lib", "path_with_namespace": "demo/app/lib", "group_path": "demo/app", "parent_id": 10},
+    {"id": 10, "path": "demo/app", "path_with_namespace": "demo/app", "group_path": "demo", "parent_id": null}
+  ],
+  "merge_requests": [
+    {"id": 9001, "iid": 1, "project_id": 10, "title": "MR 1", "author": {"id": 2}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-03T10:00:00Z", "merged_at": "2026-01-03T10:00:00Z", "closed_at": null, "files": ["src/a.py", "src/b.py"], "release_tag": "v1.0.0"},
+    {"id": 9002, "iid": 2, "project_id": 10, "title": "MR 2", "author": {"id": 1}, "state": "merged", "target_branch": "main", "created_at": "2026-01-05T12:00:00+03:00", "updated_at": "2026-01-06T10:00:00Z", "merged_at": "2026-01-06T10:00:00Z", "closed_at": null, "files": ["src/a.py"], "release_tag": "v1.0.0"},
+    {"id": 9003, "iid": 3, "project_id": 11, "title": "MR 3", "author": {"id": 4}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-08T10:00:00Z", "merged_at": "2026-01-08T10:00:00Z", "closed_at": null, "files": ["ci/build.sql"], "release_tag": "v1.0.0"},
+    {"id": 9004, "iid": 4, "project_id": 10, "title": "MR 4", "author": {"id": 3}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-15T10:00:00Z", "merged_at": "2026-01-15T10:00:00Z", "closed_at": null, "files": ["web/ui.tsx"], "release_tag": "v1.1.0"},
+    {"id": 9005, "iid": 5, "project_id": 11, "title": "MR 5", "author": {"id": 1}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-18T10:00:00Z", "merged_at": "2026-01-18T10:00:00Z", "closed_at": null, "files": ["web/ui.tsx", "src/b.py"], "release_tag": "v1.1.0"},
+    {"id": 9006, "iid": 6, "project_id": 10, "title": "MR 6", "author": {"id": 2}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-21T10:00:00Z", "merged_at": "2026-01-21T10:00:00Z", "closed_at": null, "files": ["src/c.ts"]},
+    {"id": 9007, "iid": 7, "project_id": 11, "title": "MR 7", "author": {"id": 5}, "state": "merged", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-22T10:00:00Z", "merged_at": "2026-01-22T10:00:00Z", "closed_at": null, "files": ["src/c.ts"]},
+    {"id": 9008, "iid": 8, "project_id": 10, "title": "MR 8", "author": {"id": 3}, "state": "opened", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-25T10:00:00Z", "merged_at": null, "closed_at": null, "files": ["web/ui.tsx"]},
+    {"id": 9009, "iid": 9, "project_id": 10, "title": "MR 9", "author": {"id": 1}, "state": "closed", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-12T10:00:00Z", "merged_at": null, "closed_at": "2026-01-12T10:00:00Z", "files": ["src/a.py"]},
+    {"id": 9010, "iid": 10, "project_id": 11, "title": "MR 10", "author": {"id": 2}, "state": "opened", "target_branch": "main", "created_at": "2026-01-02T10:00:00Z", "updated_at": "2026-01-25T10:00:00Z", "merged_at": null, "closed_at": null, "files": ["src/d.py"]}
+  ],
+  "diffs": [
+    {"mr_iid": 1, "file_path": "src/a.py", "added_lines": 80, "removed_lines": 20},
+    {"mr_iid": 1, "file_path": "src/b.py", "added_lines": 40, "removed_lines": 10},
+    {"mr_iid": 2, "file_path": "src/a.py", "added_lines": 30, "removed_lines": 20},
+    {"mr_iid": 3, "file_path": "ci/build.sql", "added_lines": 40, "removed_lines": 10},
+    {"mr_iid": 4, "file_path": "web/ui.tsx", "added_lines": 250, "removed_lines": 50},
+    {"mr_iid": 5, "file_path": "web/ui.tsx", "added_lines": 60, "removed_lines": 40},
+    {"mr_iid": 5, "file_path": "src/b.py", "added_lines": 70, "removed_lines": 30},
+    {"mr_iid": 6, "file_path": "src/c.ts", "added_lines": 90, "removed_lines": 10},
+    {"mr_iid": 7, "file_path": "src/c.ts", "added_lines": 150, "removed_lines": 0},
+    {"mr_iid": 8, "file_path": "web/ui.tsx", "added_lines": 400, "removed_lines": 0},
+    {"mr_iid": 9, "file_path": "src/a.py", "added_lines": 150, "removed_lines": 50},
+    {"mr_iid": 10, "file_path": "src/d.py", "added_lines": 0, "removed_lines": 100}
+  ],
+  "releases": [
+    {"id": 1, "project_id": 10, "tag": "v1.0.0", "released_at": "2026-01-10T12:00:00Z"},
+    {"id": 2, "project_id": 10, "tag": "v1.1.0", "released_at": "2026-01-20T12:00:00Z"}
+  ]
+}
