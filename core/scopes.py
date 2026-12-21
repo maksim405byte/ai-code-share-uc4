@@ -31,12 +31,10 @@ class ScopeParams:
 
 
 def release_bucket(mr: NormalizedMR) -> str | None:
-    """Use the tag across projects, with a special bucket for untagged merges."""
-    if mr.release_tag is not None:
-        return mr.release_tag
-    if mr.state == "merged":
-        return UNRELEASED
-    return None
+    """Group merged MRs by tag across projects, or by unreleased if untagged."""
+    if mr.state != "merged":
+        return None
+    return mr.release_tag if mr.release_tag is not None else UNRELEASED
 
 
 def matches_scope(mr: NormalizedMR, scope: ScopeParams) -> bool:

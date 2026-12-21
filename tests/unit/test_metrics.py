@@ -106,12 +106,12 @@ class ComputeShareTests(unittest.TestCase):
         self.assertEqual(report["totals"]["mr_count"], 6)
         groups = {group["key"]: group for group in report["groups"]}
         release, unreleased, unassigned = groups["v1.3.0"], groups["unreleased"], groups[None]
-        self.assertEqual((release["key"], release["mr_count"]), ("v1.3.0", 3))
-        self.assertEqual(release["categories"]["ai_agent"]["share"], 100 * 13 / 30)
-        self.assertEqual(release["share_of_slice"], 100 * 30 / 48)
+        self.assertEqual((release["key"], release["mr_count"]), ("v1.3.0", 2))
+        self.assertEqual(release["categories"]["ai_agent"]["share"], 100 * 13 / 23)
+        self.assertEqual(release["share_of_slice"], 100 * 23 / 48)
         self.assertEqual((unreleased["key"], unreleased["mr_count"]), ("unreleased", 1))
-        self.assertEqual((unassigned["key"], unassigned["mr_count"]), (None, 2))
-        for key, count in (("v1.3.0", 3), ("unreleased", 1), (None, 2)):
+        self.assertEqual((unassigned["key"], unassigned["mr_count"]), (None, 3))
+        for key, count in (("v1.3.0", 2), ("unreleased", 1), (None, 3)):
             with self.subTest(key=key):
                 narrowed = replace(scope, release_tags=(key,))
                 filtered = compute_share(records, scope=narrowed)
@@ -182,7 +182,7 @@ class ComputeShareTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown metric"):
             compute_share([], metric="M4")
         with self.assertRaisesRegex(ValueError, "Unknown grouping"):
-            compute_share([], group_by="file")
+            compute_share([], group_by="unsupported")
         with self.assertRaisesRegex(ValueError, "Unknown coverage"):
             ScopeParams(coverage="opened")
         for bad_count in (-1, True, 1.5):

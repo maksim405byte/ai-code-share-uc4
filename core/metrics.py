@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 from typing import Any, Literal, Union
 
-from .models import ACTOR_CATEGORIES, MRKey, ActorCategory, NormalizedMR
+from .models import ACTOR_CATEGORIES, MRKey, ActorCategory, FileKey, NormalizedFileChange, NormalizedMR
 from .scopes import ScopeParams, matches_scope, release_bucket
 
 Metric = Literal["M1", "M2", "M3"]
-GroupBy = Literal["release", "project", "project_group", "author", "role", "mr"]
-GroupKey = Union[str, int, MRKey, None]
+GroupBy = Literal["release", "project", "project_group", "author", "role", "mr", "file", "extension"]
+GroupKey = Union[str, int, MRKey, FileKey, None]
 METRIC_VERSION = "1.0.0"
 CONTRACT_VERSION = "0.1.0"
 
@@ -27,15 +28,26 @@ _GROUP_KEYS: dict[GroupBy, Callable[[NormalizedMR], GroupKey]] = {
 }
 
 
+def _extension(change: NormalizedFileChange) -> str | None:
+    suffix = PurePosixPath(change.file_path).suffix
+    return suffix[1:].lower() or None
+
+
+_FILE_GROUP_KEYS: dict[GroupBy, Callable[[NormalizedFileChange], GroupKey]] = {
+    "file": lambda change: change.file_key,
+    "extension": _extension,
+}
+
+
 @dataclass
 class _Counts:
     added_lines: int = 0
     removed_lines: int = 0
     mr_count: int = 0
 
-    def add(self, mr: NormalizedMR) -> None:
-        self.added_lines += mr.added_lines
-        self.removed_lines += mr.removed_lines
+    def add(self, added_lines: int, removed_lines: int) -> None:
+        self.added_lines += added_lines
+        self.removed_lines += removed_lines
         self.mr_count += 1
 
     def result(self, metric: Metric) -> dict[str, int]:
@@ -55,9 +67,9 @@ class _Breakdown:
         default_factory=lambda: {category: _Counts() for category in ACTOR_CATEGORIES}
     )
 
-    def add(self, mr: NormalizedMR) -> None:
-        self.counts.add(mr)
-        self.categories[mr.actor_category].add(mr)
+    def add(self, category: ActorCategory, added_lines: int, removed_lines: int) -> None:
+        self.counts.add(added_lines, removed_lines)
+        self.categories[category].add(added_lines, removed_lines)
 
     def result(self, metric: Metric) -> dict[str, Any]:
         values = self.counts.result(metric)
@@ -80,6 +92,71 @@ def _key_object(key: MRKey) -> dict[str, int]:
     return {"project_id": project_id, "iid": iid}
 
 
+def _group_key_object(key: GroupKey) -> GroupKey | dict[str, int | str]:
+    if not isinstance(key, tuple):
+        return key
+    project_id, value = key
+    if isinstance(value, str):
+        return {"project_id": project_id, "file_path": value}
+    return _key_object((project_id, value))
+
+
+def _add_to_group(
+    grouped: dict[GroupKey, _Breakdown],
+    key: GroupKey,
+    category: ActorCategory,
+    added_lines: int,
+    removed_lines: int,
+) -> None:
+    if key not in grouped:
+        grouped[key] = _Breakdown()
+    grouped[key].add(category, added_lines, removed_lines)
+
+
+def _group_file_changes(
+    records: dict[MRKey, NormalizedMR],
+    selected_keys: set[MRKey],
+    changes: Iterable[NormalizedFileChange],
+    group_key: Callable[[NormalizedFileChange], GroupKey] | None,
+) -> dict[GroupKey, _Breakdown]:
+    files_by_mr: dict[MRKey, dict[str, NormalizedFileChange]] = {}
+    for change in changes:
+        if change.mr_key not in records:
+            raise ValueError(f"File change references unknown MR key: {change.mr_key!r}")
+        files = files_by_mr.setdefault(change.mr_key, {})
+        if change.file_path in files:
+            raise ValueError(
+                f"Duplicate file change for MR {change.mr_key!r}, path {change.file_path!r}"
+            )
+        files[change.file_path] = change
+
+    grouped: dict[GroupKey, _Breakdown] = {}
+    for key, mr in records.items():
+        files = files_by_mr.get(key, {})
+        actual = (
+            sum(change.added_lines for change in files.values()),
+            sum(change.removed_lines for change in files.values()),
+        )
+        expected = (mr.added_lines, mr.removed_lines)
+        if actual != expected:
+            raise ValueError(
+                f"File line totals for MR {key!r} differ from MR totals (added, removed): "
+                f"files={actual}, MR={expected}"
+            )
+        if group_key is None or key not in selected_keys:
+            continue
+
+        # Count this MR once per group even if it touched multiple files of an extension.
+        lines_by_group: dict[GroupKey, tuple[int, int]] = {}
+        for change in files.values():
+            bucket = group_key(change)
+            added, removed = lines_by_group.get(bucket, (0, 0))
+            lines_by_group[bucket] = added + change.added_lines, removed + change.removed_lines
+        for bucket, (added, removed) in lines_by_group.items():
+            _add_to_group(grouped, bucket, mr.actor_category, added, removed)
+    return grouped
+
+
 def _scope_object(scope: ScopeParams) -> dict[str, Any]:
     result: dict[str, Any] = {"coverage": scope.coverage}
     for name in ("release_tags", "project_ids", "group_paths", "author_ids", "roles"):
@@ -97,36 +174,50 @@ def compute_share(
     metric: Metric = "M1",
     scope: ScopeParams = ScopeParams(),
     group_by: GroupBy | None = None,
+    file_changes: Iterable[NormalizedFileChange] | None = None,
 ) -> dict[str, Any]:
-    """Return a JSON-ready report. Duplicate MR keys anywhere in the input are errors."""
+    """Return a JSON-ready report from unique MRs and optional file changes.
+
+    File and extension grouping require file changes for the entire input.
+    Supplied changes are validated against all input MRs before returning a report.
+    """
     if metric not in _MEASURES:
         raise ValueError(f"Unknown metric: {metric!r}")
-    if group_by is not None and group_by not in _GROUP_KEYS:
+    if group_by is not None and group_by not in _GROUP_KEYS and group_by not in _FILE_GROUP_KEYS:
         raise ValueError(f"Unknown grouping: {group_by!r}")
 
-    group_key = None if group_by is None else _GROUP_KEYS[group_by]
-    seen: set[MRKey] = set()
+    group_key = _GROUP_KEYS.get(group_by) if group_by is not None else None
+    file_group_key = _FILE_GROUP_KEYS.get(group_by) if group_by is not None else None
+    if file_group_key is not None:
+        if metric == "M3":
+            raise ValueError(f"M3 does not support grouping by {group_by}")
+        if file_changes is None:
+            raise ValueError(f"file_changes is required for grouping by {group_by}")
+
+    input_mrs: dict[MRKey, NormalizedMR] = {}
+    selected_keys: set[MRKey] = set()
     totals = _Breakdown()
     grouped: dict[GroupKey, _Breakdown] = {}
     for mr in records:
-        if mr.key in seen:
+        if mr.key in input_mrs:
             raise ValueError(f"Duplicate MR key (project_id, iid): {mr.key!r}")
-        seen.add(mr.key)
+        input_mrs[mr.key] = mr
         if not matches_scope(mr, scope):
             continue
-        totals.add(mr)
+        selected_keys.add(mr.key)
+        totals.add(mr.actor_category, mr.added_lines, mr.removed_lines)
         if group_key is not None:
-            key = group_key(mr)
-            if key not in grouped:
-                grouped[key] = _Breakdown()
-            grouped[key].add(mr)
+            _add_to_group(grouped, group_key(mr), mr.actor_category, mr.added_lines, mr.removed_lines)
+
+    if file_changes is not None:
+        grouped.update(_group_file_changes(input_mrs, selected_keys, file_changes, file_group_key))
 
     total_result = totals.result(metric)
     groups = []
     for key in sorted(grouped, key=lambda value: (value is None, value)):
         group_result = grouped[key].result(metric)
         groups.append({
-            "key": _key_object(key) if isinstance(key, tuple) else key,
+            "key": _group_key_object(key),
             **group_result,
             "share_of_slice": _percent(group_result["measure_value"], total_result["measure_value"]),
         })
@@ -142,5 +233,5 @@ def compute_share(
         },
         "totals": total_result,
         "groups": groups,
-        "trace": {"input_mr_count": len(seen), "selected_mr_count": total_result["mr_count"]},
+        "trace": {"input_mr_count": len(input_mrs), "selected_mr_count": total_result["mr_count"]},
     }

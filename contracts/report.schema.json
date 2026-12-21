@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "UC-4 share report (draft 0.1.0)",
-  "description": "First-stage report from the calculation core. Percentages use a 0–100 scale.",
+  "description": "Share report from the calculation core. Percentages use a 0–100 scale.",
   "type": "object",
   "additionalProperties": false,
   "required": ["meta", "totals", "groups", "trace"],
@@ -33,6 +33,10 @@
       "then": { "properties": { "groups": { "items": { "properties": { "key": { "$ref": "#/$defs/mr_key" } } } } } }
     },
     {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "file" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "$ref": "#/$defs/file_key" } } } } } }
+    },
+    {
       "if": { "properties": { "meta": { "properties": { "group_by": { "const": "project" } } } } },
       "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": "integer" } } } } } }
     },
@@ -41,7 +45,7 @@
       "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["integer", "null"] } } } } } }
     },
     {
-      "if": { "properties": { "meta": { "properties": { "group_by": { "enum": ["release", "project_group", "role"] } } } } },
+      "if": { "properties": { "meta": { "properties": { "group_by": { "enum": ["release", "project_group", "role", "extension"] } } } } },
       "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["string", "null"] } } } } } }
     }
   ],
@@ -61,6 +65,15 @@
         "iid": { "type": "integer" }
       }
     },
+    "file_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "file_path"],
+      "properties": {
+        "project_id": { "type": "integer" },
+        "file_path": { "type": "string", "minLength": 1 }
+      }
+    },
     "meta": {
       "type": "object",
       "additionalProperties": false,
@@ -71,8 +84,10 @@
         "metric": { "enum": ["M1", "M2", "M3"] },
         "measure": { "enum": ["churn", "added", "mr_count"] },
         "scope": { "$ref": "#/$defs/scope" },
-        "group_by": { "enum": [null, "release", "project", "project_group", "author", "role", "mr"] }
+        "group_by": { "enum": [null, "release", "project", "project_group", "author", "role", "mr", "file", "extension"] }
       },
+      "if": { "properties": { "group_by": { "enum": ["file", "extension"] } } },
+      "then": { "properties": { "metric": { "enum": ["M1", "M2"] } } },
       "oneOf": [
         { "properties": { "metric": { "const": "M1" }, "measure": { "const": "churn" } } },
         { "properties": { "metric": { "const": "M2" }, "measure": { "const": "added" } } },
@@ -87,7 +102,7 @@
       "properties": {
         "coverage": { "enum": ["merged", "all"], "default": "merged" },
         "release_tags": {
-          "description": "Effective release keys. The string unreleased represents untagged merged MRs. A null array item filters for untagged non-merged MRs.",
+          "description": "Effective release keys of merged MRs. The string unreleased represents untagged merged MRs. A null array item filters for non-merged MRs regardless of tag.",
           "type": ["array", "null"],
           "items": { "type": ["string", "null"] }
         },
@@ -120,7 +135,10 @@
         "added_lines": { "$ref": "#/$defs/count" },
         "removed_lines": { "$ref": "#/$defs/count" },
         "churn_lines": { "$ref": "#/$defs/count", "description": "Added plus removed lines." },
-        "mr_count": { "$ref": "#/$defs/count", "description": "Number of distinct (project_id, iid) pairs." },
+        "mr_count": {
+          "$ref": "#/$defs/count",
+          "description": "Number of distinct (project_id, iid) pairs in this breakdown. In file and extension groupings this count is local to each group and is not additive across groups."
+        },
         "measure_value": {
           "$ref": "#/$defs/count",
           "description": "Value of the requested measure: churn_lines for M1, added_lines for M2, and mr_count for M3."
@@ -160,10 +178,11 @@
       "required": ["key", "share_of_slice"],
       "properties": {
         "key": {
-          "description": "Effective release key, project ID, project group path, author ID, role, or composite MR key. Null represents an absent grouping value.",
+          "description": "Key for the selected grouping. Extension keys use the lowercase final suffix without the dot, or null when absent. Non-merged MRs have a null release key. MR and file keys are composite objects.",
           "anyOf": [
             { "type": ["string", "integer", "null"] },
-            { "$ref": "#/$defs/mr_key" }
+            { "$ref": "#/$defs/mr_key" },
+            { "$ref": "#/$defs/file_key" }
           ]
         },
         "share_of_slice": {
