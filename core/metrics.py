@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from typing import Any, Literal, Union
 
@@ -11,6 +12,7 @@ from .models import ACTOR_CATEGORIES, MRKey, ActorCategory, FileKey, NormalizedF
 from .scopes import ScopeParams, matches_scope, release_bucket
 
 Metric = Literal["M1", "M2", "M3"]
+ComparisonMetric = Literal["M1", "M2", "M3", "M4"]
 GroupBy = Literal["release", "project", "project_group", "author", "role", "mr", "file", "extension"]
 GroupKey = Union[str, int, MRKey, FileKey, None]
 METRIC_VERSION = "1.0.0"
@@ -52,9 +54,7 @@ class _Counts:
 
     def result(self, metric: Metric) -> dict[str, int]:
         values = {
-            "added_lines": self.added_lines,
-            "removed_lines": self.removed_lines,
-            "churn_lines": self.added_lines + self.removed_lines,
+            **_line_counts(self.added_lines, self.removed_lines),
             "mr_count": self.mr_count,
         }
         return {**values, "measure_value": values[_MEASURE_FIELDS[metric]]}
@@ -87,6 +87,31 @@ def _percent(part: int, whole: int) -> float | None:
     return 100 * part / whole if whole else None
 
 
+def _line_counts(added_lines: int, removed_lines: int) -> dict[str, int]:
+    return {
+        "added_lines": added_lines,
+        "removed_lines": removed_lines,
+        "churn_lines": added_lines + removed_lines,
+    }
+
+
+def _mr_fields(mr: NormalizedMR) -> dict[str, Any]:
+    return {
+        "project_id": mr.project_id,
+        "mr_id": mr.mr_id,
+        "iid": mr.iid,
+        "actor_type": mr.actor_category,
+    }
+
+
+def _file_change_row(mr: NormalizedMR, change: NormalizedFileChange) -> dict[str, Any]:
+    return {
+        **_mr_fields(mr),
+        "file_path": change.file_path,
+        **_line_counts(change.added_lines, change.removed_lines),
+    }
+
+
 def _key_object(key: MRKey) -> dict[str, int]:
     project_id, iid = key
     return {"project_id": project_id, "iid": iid}
@@ -113,12 +138,19 @@ def _add_to_group(
     grouped[key].add(category, added_lines, removed_lines)
 
 
-def _group_file_changes(
+def _index_mrs(records: Iterable[NormalizedMR]) -> dict[MRKey, NormalizedMR]:
+    input_mrs: dict[MRKey, NormalizedMR] = {}
+    for mr in records:
+        if mr.key in input_mrs:
+            raise ValueError(f"Duplicate MR key (project_id, iid): {mr.key!r}")
+        input_mrs[mr.key] = mr
+    return input_mrs
+
+
+def _index_file_changes(
     records: dict[MRKey, NormalizedMR],
-    selected_keys: set[MRKey],
     changes: Iterable[NormalizedFileChange],
-    group_key: Callable[[NormalizedFileChange], GroupKey] | None,
-) -> dict[GroupKey, _Breakdown]:
+) -> dict[MRKey, dict[str, NormalizedFileChange]]:
     files_by_mr: dict[MRKey, dict[str, NormalizedFileChange]] = {}
     for change in changes:
         if change.mr_key not in records:
@@ -130,7 +162,6 @@ def _group_file_changes(
             )
         files[change.file_path] = change
 
-    grouped: dict[GroupKey, _Breakdown] = {}
     for key, mr in records.items():
         files = files_by_mr.get(key, {})
         actual = (
@@ -143,12 +174,19 @@ def _group_file_changes(
                 f"File line totals for MR {key!r} differ from MR totals (added, removed): "
                 f"files={actual}, MR={expected}"
             )
-        if group_key is None or key not in selected_keys:
-            continue
+    return files_by_mr
 
+
+def _group_file_changes(
+    selected: Iterable[NormalizedMR],
+    files_by_mr: dict[MRKey, dict[str, NormalizedFileChange]],
+    group_key: Callable[[NormalizedFileChange], GroupKey],
+) -> dict[GroupKey, _Breakdown]:
+    grouped: dict[GroupKey, _Breakdown] = {}
+    for mr in selected:
         # Count this MR once per group even if it touched multiple files of an extension.
         lines_by_group: dict[GroupKey, tuple[int, int]] = {}
-        for change in files.values():
+        for change in files_by_mr.get(mr.key, {}).values():
             bucket = group_key(change)
             added, removed = lines_by_group.get(bucket, (0, 0))
             lines_by_group[bucket] = added + change.added_lines, removed + change.removed_lines
@@ -172,6 +210,35 @@ def _scope_object(scope: ScopeParams) -> dict[str, Any]:
     return result
 
 
+def _share_meta(metric: Metric, scope: ScopeParams, group_by: GroupBy | None) -> dict[str, Any]:
+    return {
+        "metric_version": METRIC_VERSION,
+        "contract_version": CONTRACT_VERSION,
+        "metric": metric,
+        "measure": _MEASURES[metric],
+        "scope": _scope_object(scope),
+        "group_by": group_by,
+    }
+
+
+def _resolve_grouping(
+    metric: Metric, group_by: GroupBy | None, *, has_file_changes: bool
+) -> tuple[Callable[[NormalizedMR], GroupKey] | None, Callable[[NormalizedFileChange], GroupKey] | None]:
+    if metric not in _MEASURES:
+        raise ValueError(f"Unknown metric: {metric!r}")
+    if group_by is not None and group_by not in _GROUP_KEYS and group_by not in _FILE_GROUP_KEYS:
+        raise ValueError(f"Unknown grouping: {group_by!r}")
+
+    group_key = _GROUP_KEYS.get(group_by) if group_by is not None else None
+    file_group_key = _FILE_GROUP_KEYS.get(group_by) if group_by is not None else None
+    if file_group_key is not None:
+        if metric == "M3":
+            raise ValueError(f"M3 does not support grouping by {group_by}")
+        if not has_file_changes:
+            raise ValueError(f"file_changes is required for grouping by {group_by}")
+    return group_key, file_group_key
+
+
 def compute_share(
     records: Iterable[NormalizedMR],
     *,
@@ -185,36 +252,20 @@ def compute_share(
     File and extension grouping require file changes for the entire input.
     Supplied changes are validated against all input MRs before returning a report.
     """
-    if metric not in _MEASURES:
-        raise ValueError(f"Unknown metric: {metric!r}")
-    if group_by is not None and group_by not in _GROUP_KEYS and group_by not in _FILE_GROUP_KEYS:
-        raise ValueError(f"Unknown grouping: {group_by!r}")
-
-    group_key = _GROUP_KEYS.get(group_by) if group_by is not None else None
-    file_group_key = _FILE_GROUP_KEYS.get(group_by) if group_by is not None else None
-    if file_group_key is not None:
-        if metric == "M3":
-            raise ValueError(f"M3 does not support grouping by {group_by}")
-        if file_changes is None:
-            raise ValueError(f"file_changes is required for grouping by {group_by}")
-
-    input_mrs: dict[MRKey, NormalizedMR] = {}
-    selected_keys: set[MRKey] = set()
+    group_key, file_group_key = _resolve_grouping(metric, group_by, has_file_changes=file_changes is not None)
+    input_mrs = _index_mrs(records)
+    selected = [mr for mr in input_mrs.values() if matches_scope(mr, scope)]
     totals = _Breakdown()
     grouped: dict[GroupKey, _Breakdown] = {}
-    for mr in records:
-        if mr.key in input_mrs:
-            raise ValueError(f"Duplicate MR key (project_id, iid): {mr.key!r}")
-        input_mrs[mr.key] = mr
-        if not matches_scope(mr, scope):
-            continue
-        selected_keys.add(mr.key)
+    for mr in selected:
         totals.add(mr.actor_category, mr.added_lines, mr.removed_lines)
         if group_key is not None:
             _add_to_group(grouped, group_key(mr), mr.actor_category, mr.added_lines, mr.removed_lines)
 
     if file_changes is not None:
-        grouped.update(_group_file_changes(input_mrs, selected_keys, file_changes, file_group_key))
+        files_by_mr = _index_file_changes(input_mrs, file_changes)
+        if file_group_key is not None:
+            grouped = _group_file_changes(selected, files_by_mr, file_group_key)
 
     total_result = totals.result(metric)
     groups = []
@@ -227,15 +278,92 @@ def compute_share(
         })
 
     return {
-        "meta": {
-            "metric_version": METRIC_VERSION,
-            "contract_version": CONTRACT_VERSION,
-            "metric": metric,
-            "measure": _MEASURES[metric],
-            "scope": _scope_object(scope),
-            "group_by": group_by,
-        },
+        "meta": _share_meta(metric, scope, group_by),
         "totals": total_result,
         "groups": groups,
         "trace": {"input_mr_count": len(input_mrs), "selected_mr_count": total_result["mr_count"]},
+    }
+
+
+def compute_file_share(
+    records: Iterable[NormalizedMR],
+    *,
+    file_changes: Iterable[NormalizedFileChange],
+    scope: ScopeParams = ScopeParams(),
+) -> dict[str, Any]:
+    """Count unique files and their overlapping coverage by actor category.
+
+    All selected file records contribute to the denominator. A category touches
+    a file only through positive churn. Zero-churn files have an empty combination.
+    """
+    input_mrs = _index_mrs(records)
+    files_by_mr = _index_file_changes(input_mrs, file_changes)
+    file_rows: defaultdict[FileKey, list[dict[str, Any]]] = defaultdict(list)
+    for key, mr in sorted(input_mrs.items()):
+        if matches_scope(mr, scope):
+            for change in files_by_mr.get(key, {}).values():
+                file_rows[change.file_key].append(_file_change_row(mr, change))
+
+    file_count = len(file_rows)
+    by_actor: Counter[ActorCategory] = Counter()
+    combinations: Counter[tuple[ActorCategory, ...]] = Counter()
+    files = []
+    for (project_id, path), rows in sorted(file_rows.items()):
+        touched = {row["actor_type"] for row in rows if row["churn_lines"] > 0}
+        actors = tuple(category for category in ACTOR_CATEGORIES if category in touched)
+        by_actor.update(actors)
+        combinations[actors] += 1
+        files.append({
+            "key": {"project_id": project_id, "file_path": path},
+            "actor_types": list(actors),
+            "changes": rows,
+        })
+
+    return {
+        "meta": {
+            "metric_version": METRIC_VERSION,
+            "contract_version": CONTRACT_VERSION,
+            "metric": "M4",
+            "measure": "unique_files",
+            "scope": _scope_object(scope),
+        },
+        "file_count": file_count,
+        "categories": {
+            category: {"file_count": by_actor[category], "share": _percent(by_actor[category], file_count)}
+            for category in ACTOR_CATEGORIES
+        },
+        "combinations": [
+            {"actor_types": list(actors), "file_count": count, "share": _percent(count, file_count)}
+            for actors, count in sorted(combinations.items())
+        ],
+        "mixed_file_count": sum(count for actors, count in combinations.items() if len(actors) > 1),
+        "files": files,
+    }
+
+
+def compare_coverage(
+    records: Iterable[NormalizedMR],
+    *,
+    metric: ComparisonMetric = "M1",
+    scope: ScopeParams = ScopeParams(),
+    group_by: GroupBy | None = None,
+    file_changes: Iterable[NormalizedFileChange] | None = None,
+) -> dict[str, Any]:
+    """Return reports for both coverages with every other calculation parameter held fixed."""
+    mrs = tuple(records)
+    changes = None if file_changes is None else tuple(file_changes)
+    merged = replace(scope, coverage="merged")
+    all_mrs = replace(scope, coverage="all")
+    if metric == "M4":
+        if group_by is not None:
+            raise ValueError("M4 does not support group_by")
+        if changes is None:
+            raise ValueError("file_changes is required for M4")
+        return {
+            "merged": compute_file_share(mrs, scope=merged, file_changes=changes),
+            "all": compute_file_share(mrs, scope=all_mrs, file_changes=changes),
+        }
+    return {
+        "merged": compute_share(mrs, metric=metric, scope=merged, group_by=group_by, file_changes=changes),
+        "all": compute_share(mrs, metric=metric, scope=all_mrs, group_by=group_by, file_changes=changes),
     }

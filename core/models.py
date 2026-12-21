@@ -42,6 +42,7 @@ class NormalizedMR:
     merged_at: datetime | None = None
     title: str | None = None
     author_name: str | None = None
+    mr_id: int | None = None
 
     def __post_init__(self) -> None:
         _validate_line_counts(self.added_lines, self.removed_lines)
