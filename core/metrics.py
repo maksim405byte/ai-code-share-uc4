@@ -165,6 +165,10 @@ def _scope_object(scope: ScopeParams) -> dict[str, Any]:
     result["mr_keys"] = (
         None if scope.mr_keys is None else [_key_object(key) for key in scope.mr_keys]
     )
+    if scope.merged_from is not None:
+        result["merged_from"] = scope.merged_from.isoformat()
+    if scope.merged_to is not None:
+        result["merged_to"] = scope.merged_to.isoformat()
     return result
 
 
