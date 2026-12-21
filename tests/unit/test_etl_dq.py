@@ -1,0 +1,86 @@
+import json
+
+import pytest
+
+from etl.dq_checks import check_source, main
+
+
+def check(data: dict) -> dict:
+    return check_source(json.dumps(data).encode(), "test.json")[1]
+
+
+def failed_ids(report: dict) -> set[str]:
+    return {c["id"] for c in report["checks"] if c["status"] == "failed"}
+
+
+def mr(data: dict, iid: int) -> dict:
+    return next(m for m in data["merge_requests"] if m["iid"] == iid)
+
+
+BREAKERS = {
+    "unique_reference_keys": lambda d: d["users"].append(dict(d["users"][0])),
+    "mr_key_unique": lambda d: d["merge_requests"].append({**mr(d, 1), "id": 1}),
+    "mr_iid_unique": lambda d: d["merge_requests"].append({**mr(d, 1), "id": 1, "project_id": 11}),
+    "diff_mr_exists": lambda d: d["diffs"].append({**d["diffs"][0], "mr_iid": 999}),
+    "mr_has_diff": lambda d: d.update(diffs=[x for x in d["diffs"] if x["mr_iid"] != 10]),
+    "diff_pair_unique": lambda d: d["diffs"].append(dict(d["diffs"][0])),
+    "diff_lines_non_negative": lambda d: d["diffs"][0].update(removed_lines=-5),
+    "mr_files_match_diffs": lambda d: mr(d, 1)["files"].append("extra.py"),
+    "mr_author_exists": lambda d: mr(d, 1).update(author={"id": 999}),
+    "project_refs_exist": lambda d: mr(d, 1).update(project_id=999),
+    "mr_release_exists": lambda d: mr(d, 1).update(release_tag="v9.9.9"),
+    "release_tag_only_merged": lambda d: mr(d, 8).update(release_tag="v1.0.0"),
+    "merged_at_matches_state": lambda d: mr(d, 1).update(merged_at=None),
+    "merged_not_after_release": lambda d: mr(d, 1).update(merged_at="2026-02-01T00:00:00Z"),
+}
+
+
+def test_mini_passes(mini):
+    report = check(mini)
+    assert report["status"] == "passed"
+    assert report["error_count"] == 0
+    assert set(BREAKERS) | {"schema_valid"} == {c["id"] for c in report["checks"]}
+
+
+@pytest.mark.parametrize("check_id", BREAKERS)
+def test_violation_is_detected(mini, check_id):
+    BREAKERS[check_id](mini)
+    report = check(mini)
+    assert report["status"] == "failed"
+    assert check_id in failed_ids(report)
+
+
+@pytest.mark.parametrize(
+    "breaker",
+    [
+        lambda d: d["diffs"][0].update(added_lines="40"),
+        lambda d: mr(d, 1).update(created_at="2026-01-02T10:00:00"),  # без часового пояса
+        lambda d: mr(d, 1).update(state="draft"),
+        lambda d: d.pop("releases"),
+    ],
+)
+def test_schema_violation_is_detected(mini, breaker):
+    breaker(mini)
+    assert failed_ids(check(mini)) == {"schema_valid"}
+
+
+def test_broken_json_is_reported():
+    data, report = check_source(b"{not json", "broken.json")
+    assert data is None
+    assert failed_ids(report) == {"schema_valid"}
+
+
+def test_report_is_deterministic(mini):
+    assert check(mini) == check(mini)
+
+
+def test_cli(mini, tmp_path):
+    source, report = tmp_path / "data.json", tmp_path / "report.json"
+    args = ["--source", str(source), "--report", str(report)]
+    source.write_text(json.dumps(mini), encoding="utf-8")
+    assert main(args) == 0
+    mini["diffs"][0]["added_lines"] = -1
+    source.write_text(json.dumps(mini), encoding="utf-8")
+    assert main(args) == 1
+    assert json.loads(report.read_text(encoding="utf-8"))["error_count"] == 1
+    assert main(["--source", str(tmp_path / "no.json")]) == 2
