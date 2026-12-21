@@ -108,28 +108,34 @@ class TraceAndCoverageTests(unittest.TestCase):
     def test_m4_positive_churn_exact_combinations_and_project_file_keys(self):
         merged = compute_file_share(self.mrs, file_changes=self.files)
         report = compute_file_share(self.mrs, file_changes=self.files, scope=ScopeParams(coverage="all"))
-        self.assertEqual(report["file_count"], 4)
+        self.assertEqual(report["file_count"], 3)
         self.assertEqual(report["mixed_file_count"], 1)
         self.assertEqual(merged["categories"]["unknown"]["file_count"], 0)
         self.assertEqual(
             {category: values["file_count"] for category, values in report["categories"].items()},
             {"ai_agent": 2, "human": 2, "unknown": 1},
         )
-        self.assertEqual(sum(values["share"] for values in report["categories"].values()), 125)
+        self.assertAlmostEqual(sum(values["share"] for values in report["categories"].values()), 500 / 3)
         self.assertEqual(
             {tuple(combination["actor_types"]): combination["file_count"] for combination in report["combinations"]},
-            {("ai_agent", "human", "unknown"): 1, ("ai_agent",): 1, ("human",): 1, (): 1},
+            {("ai_agent", "human", "unknown"): 1, ("ai_agent",): 1, ("human",): 1},
         )
-        self.assertEqual(sum(group["share"] for group in report["combinations"]), 100)
+        self.assertAlmostEqual(sum(group["share"] for group in report["combinations"]), 100)
         files = {(file["key"]["project_id"], file["key"]["file_path"]): file for file in report["files"]}
         self.assertEqual([row["mr_id"] for row in files[1, "lib/A.PY"]["changes"]], [701, 702, None])
         self.assertEqual(files[2, "lib/A.PY"]["actor_types"], ["human"])
         self.assertEqual(files[1, "lib/B.py"]["actor_types"], ["ai_agent"])
-        self.assertEqual(files[2, ".env"]["actor_types"], [])
+        self.assertEqual(files[1, "lib/B.py"]["changes"][-1]["churn_lines"], 0)
+        self.assertNotIn((2, ".env"), files)
         self.assertEqual(json.loads(json.dumps(report, allow_nan=False)), report)
 
     def test_empty_file_share_and_null_denominator(self):
-        for records, files, scope in (([], [], ScopeParams()), (self.mrs, self.files, ScopeParams(project_ids=()))):
+        for records, files, scope in (
+            ([], [], ScopeParams()),
+            (self.mrs, self.files, ScopeParams(project_ids=())),
+            (self.mrs, self.files, ScopeParams(mr_keys=((2, 8),))),
+            (self.mrs, self.files, ScopeParams(coverage="all", mr_keys=((1, 9), (2, 8)), project_ids=(2,))),
+        ):
             with self.subTest(scope=scope):
                 report = compute_file_share(records, file_changes=files, scope=scope)
                 self.assertEqual(report["file_count"], 0)

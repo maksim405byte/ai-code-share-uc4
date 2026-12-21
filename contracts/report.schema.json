@@ -76,13 +76,32 @@
         "file_path": { "type": "string", "minLength": 1 }
       }
     },
-    "meta": {
+    "version_metadata": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["metric_version", "contract_version", "metric", "measure", "scope", "group_by"],
+      "required": ["metric_version", "report_schema_version"],
       "properties": {
         "metric_version": { "const": "1.0.0" },
-        "contract_version": { "const": "0.1.0" },
+        "report_schema_version": { "const": "0.1.0" },
+        "contract_version": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Version of the normalized input contract supplied by the caller."
+        },
+        "dataset_sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "calculated_at": { "$ref": "#/$defs/instant", "description": "Caller-supplied calculation time, serialized in UTC." }
+      },
+      "dependentRequired": {
+        "contract_version": ["dataset_sha256", "calculated_at"],
+        "dataset_sha256": ["contract_version", "calculated_at"],
+        "calculated_at": ["contract_version", "dataset_sha256"]
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/version_metadata",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope", "group_by"],
+      "properties": {
         "metric": { "enum": ["M1", "M2", "M3"] },
         "measure": { "enum": ["churn", "added", "mr_count"] },
         "scope": { "$ref": "#/$defs/scope" },
@@ -205,12 +224,11 @@
       }
     },
     "report_meta": {
+      "$ref": "#/$defs/version_metadata",
       "type": "object",
-      "additionalProperties": false,
-      "required": ["metric_version", "contract_version", "metric", "measure", "scope"],
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope"],
       "properties": {
-        "metric_version": { "const": "1.0.0" },
-        "contract_version": { "const": "0.1.0" },
         "metric": { "const": "M1" },
         "measure": { "const": "churn" },
         "scope": { "$ref": "#/$defs/scope" }
@@ -431,27 +449,28 @@
     },
     "actor_combination": {
       "type": "array",
+      "minItems": 1,
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/actor_type" }
+    },
+    "file_share_meta": {
+      "$ref": "#/$defs/version_metadata",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope"],
+      "properties": {
+        "metric": { "const": "M4" },
+        "measure": { "const": "unique_files" },
+        "scope": { "$ref": "#/$defs/scope" }
+      }
     },
     "file_share": {
       "type": "object",
       "additionalProperties": false,
       "required": ["meta", "file_count", "categories", "combinations", "mixed_file_count", "files"],
       "properties": {
-        "meta": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["metric_version", "contract_version", "metric", "measure", "scope"],
-          "properties": {
-            "metric_version": { "const": "1.0.0" },
-            "contract_version": { "const": "0.1.0" },
-            "metric": { "const": "M4" },
-            "measure": { "const": "unique_files" },
-            "scope": { "$ref": "#/$defs/scope" }
-          }
-        },
-        "file_count": { "$ref": "#/$defs/count", "description": "Distinct project and path pairs in the slice." },
+        "meta": { "$ref": "#/$defs/file_share_meta" },
+        "file_count": { "$ref": "#/$defs/count", "description": "Draft M4 denominator: distinct project and path pairs with positive aggregate churn in the slice." },
         "categories": {
           "description": "Overlapping file counts based on positive churn from each category.",
           "type": "object",
@@ -464,7 +483,7 @@
           }
         },
         "combinations": {
-          "description": "Disjoint, exact combinations. The empty combination represents files with zero churn only.",
+          "description": "Disjoint, exact nonempty combinations of the categories with positive churn on each counted file.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/file_coverage_count",
@@ -501,6 +520,31 @@
       "properties": {
         "merged": { "oneOf": [{ "$ref": "#" }, { "$ref": "#/$defs/file_share" }] },
         "all": { "oneOf": [{ "$ref": "#" }, { "$ref": "#/$defs/file_share" }] }
+      }
+    },
+    "report_run": {
+      "description": "Draft record for one report and its effective scope, before database persistence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_kind", "coverage", "meta", "parameters"],
+      "properties": {
+        "report_kind": { "enum": ["share", "file_share", "explain", "release_report", "trend"] },
+        "coverage": { "enum": ["merged", "all"] },
+        "meta": {
+          "oneOf": [
+            { "$ref": "#/$defs/meta" },
+            { "$ref": "#/$defs/report_meta" },
+            { "$ref": "#/$defs/file_share_meta" }
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "release_tag": { "type": "string", "minLength": 1 },
+            "actor_type": { "anyOf": [{ "$ref": "#/$defs/actor_type" }, { "type": "null" }] }
+          }
+        }
       }
     }
   }

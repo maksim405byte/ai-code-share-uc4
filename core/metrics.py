@@ -8,16 +8,14 @@ from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from typing import Any, Literal, Union
 
-from .models import ACTOR_CATEGORIES, MRKey, ActorCategory, FileKey, NormalizedFileChange, NormalizedMR
+from .metadata import _version_metadata
+from .models import ACTOR_CATEGORIES, MRKey, ActorCategory, FileKey, NormalizedFileChange, NormalizedMR, ReportContext
 from .scopes import ScopeParams, matches_scope, release_bucket
 
 Metric = Literal["M1", "M2", "M3"]
 ComparisonMetric = Literal["M1", "M2", "M3", "M4"]
 GroupBy = Literal["release", "project", "project_group", "author", "role", "mr", "file", "extension"]
 GroupKey = Union[str, int, MRKey, FileKey, None]
-METRIC_VERSION = "1.0.0"
-CONTRACT_VERSION = "0.1.0"
-
 _MEASURES = {"M1": "churn", "M2": "added", "M3": "mr_count"}
 _MEASURE_FIELDS = {"M1": "churn_lines", "M2": "added_lines", "M3": "mr_count"}
 _GROUP_KEYS: dict[GroupBy, Callable[[NormalizedMR], GroupKey]] = {
@@ -210,10 +208,11 @@ def _scope_object(scope: ScopeParams) -> dict[str, Any]:
     return result
 
 
-def _share_meta(metric: Metric, scope: ScopeParams, group_by: GroupBy | None) -> dict[str, Any]:
+def _share_meta(
+    metric: Metric, scope: ScopeParams, group_by: GroupBy | None, context: ReportContext | None,
+) -> dict[str, Any]:
     return {
-        "metric_version": METRIC_VERSION,
-        "contract_version": CONTRACT_VERSION,
+        **_version_metadata(context),
         "metric": metric,
         "measure": _MEASURES[metric],
         "scope": _scope_object(scope),
@@ -246,6 +245,7 @@ def compute_share(
     scope: ScopeParams = ScopeParams(),
     group_by: GroupBy | None = None,
     file_changes: Iterable[NormalizedFileChange] | None = None,
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Return a JSON-ready report from unique MRs and optional file changes.
 
@@ -278,7 +278,7 @@ def compute_share(
         })
 
     return {
-        "meta": _share_meta(metric, scope, group_by),
+        "meta": _share_meta(metric, scope, group_by, context),
         "totals": total_result,
         "groups": groups,
         "trace": {"input_mr_count": len(input_mrs), "selected_mr_count": total_result["mr_count"]},
@@ -290,11 +290,12 @@ def compute_file_share(
     *,
     file_changes: Iterable[NormalizedFileChange],
     scope: ScopeParams = ScopeParams(),
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Count unique files and their overlapping coverage by actor category.
 
-    All selected file records contribute to the denominator. A category touches
-    a file only through positive churn. Zero-churn files have an empty combination.
+    Draft rule: only files with positive selected churn enter the denominator.
+    A category touches a file only through its own positive churn.
     """
     input_mrs = _index_mrs(records)
     files_by_mr = _index_file_changes(input_mrs, file_changes)
@@ -304,12 +305,13 @@ def compute_file_share(
             for change in files_by_mr.get(key, {}).values():
                 file_rows[change.file_key].append(_file_change_row(mr, change))
 
-    file_count = len(file_rows)
     by_actor: Counter[ActorCategory] = Counter()
     combinations: Counter[tuple[ActorCategory, ...]] = Counter()
     files = []
     for (project_id, path), rows in sorted(file_rows.items()):
         touched = {row["actor_type"] for row in rows if row["churn_lines"] > 0}
+        if not touched:
+            continue
         actors = tuple(category for category in ACTOR_CATEGORIES if category in touched)
         by_actor.update(actors)
         combinations[actors] += 1
@@ -319,10 +321,10 @@ def compute_file_share(
             "changes": rows,
         })
 
+    file_count = len(files)
     return {
         "meta": {
-            "metric_version": METRIC_VERSION,
-            "contract_version": CONTRACT_VERSION,
+            **_version_metadata(context),
             "metric": "M4",
             "measure": "unique_files",
             "scope": _scope_object(scope),
@@ -348,6 +350,7 @@ def compare_coverage(
     scope: ScopeParams = ScopeParams(),
     group_by: GroupBy | None = None,
     file_changes: Iterable[NormalizedFileChange] | None = None,
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Return reports for both coverages with every other calculation parameter held fixed."""
     mrs = tuple(records)
@@ -360,10 +363,10 @@ def compare_coverage(
         if changes is None:
             raise ValueError("file_changes is required for M4")
         return {
-            "merged": compute_file_share(mrs, scope=merged, file_changes=changes),
-            "all": compute_file_share(mrs, scope=all_mrs, file_changes=changes),
+            "merged": compute_file_share(mrs, scope=merged, file_changes=changes, context=context),
+            "all": compute_file_share(mrs, scope=all_mrs, file_changes=changes, context=context),
         }
     return {
-        "merged": compute_share(mrs, metric=metric, scope=merged, group_by=group_by, file_changes=changes),
-        "all": compute_share(mrs, metric=metric, scope=all_mrs, group_by=group_by, file_changes=changes),
+        "merged": compute_share(mrs, metric=metric, scope=merged, group_by=group_by, file_changes=changes, context=context),
+        "all": compute_share(mrs, metric=metric, scope=all_mrs, group_by=group_by, file_changes=changes, context=context),
     }

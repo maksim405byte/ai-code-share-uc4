@@ -21,7 +21,7 @@ from .metrics import (
     _resolve_grouping,
     _share_meta,
 )
-from .models import ACTOR_CATEGORIES, ActorCategory, NormalizedFileChange, NormalizedMR
+from .models import ACTOR_CATEGORIES, ActorCategory, NormalizedFileChange, NormalizedMR, ReportContext
 from .scopes import ScopeParams, matches_scope
 
 
@@ -41,6 +41,7 @@ def explain(
     scope: ScopeParams = ScopeParams(),
     group_by: GroupBy | None = None,
     actor_type: ActorCategory | None = None,
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Return source rows for the selected category and denominators for all categories.
 
@@ -87,7 +88,7 @@ def explain(
                 rows.append({**row, "contribution": contribution, "group_key": _group_key_object(bucket)})
 
     return {
-        "meta": _share_meta(metric, scope, group_by),
+        "meta": _share_meta(metric, scope, group_by, context),
         "actor_type": actor_type,
         **_ratio(sum(numerators.values()), sum(denominators.values())),
         "groups": [

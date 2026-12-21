@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
@@ -23,6 +24,23 @@ def _validate_line_counts(added_lines: int, removed_lines: int) -> None:
     for name, count in (("added_lines", added_lines), ("removed_lines", removed_lines)):
         if type(count) is not int or count < 0:
             raise ValueError(f"{name} must be a non-negative integer")
+
+
+@dataclass(frozen=True)
+class ReportContext:
+    """Provenance supplied by the caller for one calculation."""
+
+    contract_version: str
+    dataset_sha256: str
+    calculated_at: datetime
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.contract_version, str) or not self.contract_version.strip():
+            raise ValueError("contract_version must be a non-blank string")
+        if not isinstance(self.dataset_sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", self.dataset_sha256):
+            raise ValueError("dataset_sha256 must contain exactly 64 hexadecimal digits")
+        object.__setattr__(self, "dataset_sha256", self.dataset_sha256.lower())
+        object.__setattr__(self, "calculated_at", _as_utc(self.calculated_at, "calculated_at"))
 
 
 @dataclass(frozen=True)

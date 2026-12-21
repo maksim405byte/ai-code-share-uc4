@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 from .metrics import compute_share
-from .models import ACTOR_CATEGORIES, MRKey, UNRELEASED, NormalizedFileChange, NormalizedMR, NormalizedRelease
+from .models import ACTOR_CATEGORIES, MRKey, UNRELEASED, NormalizedFileChange, NormalizedMR, NormalizedRelease, ReportContext
 from .scopes import ScopeParams, matches_scope
 
 
@@ -45,6 +45,7 @@ def build_release_report(
     file_changes: Iterable[NormalizedFileChange],
     scope: ScopeParams = ScopeParams(),
     top_n: int | None = 10,
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Build M1 detail for a tag or unreleased, intersected with the caller's scope."""
     if not isinstance(release_tag, str) or not release_tag:
@@ -54,7 +55,7 @@ def build_release_report(
     release_tags = (release_tag,) if scope.release_tags is None or release_tag in scope.release_tags else ()
     release_scope = replace(scope, release_tags=release_tags)
     mrs, changes = tuple(records), tuple(file_changes)
-    file_report = compute_share(mrs, scope=release_scope, group_by="file", file_changes=changes)
+    file_report = compute_share(mrs, scope=release_scope, group_by="file", file_changes=changes, context=context)
 
     selected = sorted((mr for mr in mrs if matches_scope(mr, release_scope)), key=lambda mr: mr.key)
     selected_keys = {mr.key for mr in selected}
@@ -103,6 +104,7 @@ def build_trend(
     releases: Iterable[NormalizedRelease],
     *,
     scope: ScopeParams = ScopeParams(),
+    context: ReportContext | None = None,
 ) -> dict[str, Any]:
     """Build dated M1 points and a final undated unreleased point."""
     catalog: dict[str, NormalizedRelease] = {}
@@ -111,7 +113,7 @@ def build_trend(
             raise ValueError(f"Duplicate release tag: {release.tag!r}")
         catalog[release.tag] = release
 
-    report = compute_share(records, scope=scope, group_by="release")
+    report = compute_share(records, scope=scope, group_by="release", context=context)
     groups = {group["key"]: group for group in report["groups"] if group["key"] is not None}
     missing_tags = groups.keys() - catalog.keys() - {UNRELEASED}
     if missing_tags:

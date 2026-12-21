@@ -39,7 +39,8 @@ class ComputeShareTests(unittest.TestCase):
                 report = compute_share(iter(self.records), metric=metric)
                 self.assertEqual(report["meta"]["measure"], measure)
                 self.assertEqual(report["meta"]["metric_version"], "1.0.0")
-                self.assertEqual(report["meta"]["contract_version"], "0.1.0")
+                self.assertEqual(report["meta"]["report_schema_version"], "0.1.0")
+                self.assertNotIn("contract_version", report["meta"])
                 self.assertEqual(report["meta"]["scope"]["coverage"], "merged")
                 self.assertEqual(report["trace"], {"input_mr_count": 4, "selected_mr_count": 3})
                 totals = report["totals"]
