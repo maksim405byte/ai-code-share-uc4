@@ -15,6 +15,8 @@ python -m etl.classify reset ci-runner --reason "Отмена"
 python -m etl.classify log
 ```
 
+Файл считается полным срезом: записи, которых в нём нет, удаляются из БД.
+
 Пути меняются параметрами `--source`, `--db`, `--report` (у `classify` параметр `--db` идёт перед командой).
 
 Тесты: `pip install pytest && pytest`.

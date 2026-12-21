@@ -104,6 +104,13 @@
       "violations": []
     },
     {
+      "id": "release_tag_not_reserved",
+      "description": "Тег релиза не равен unreleased или all",
+      "status": "passed",
+      "violation_count": 0,
+      "violations": []
+    },
+    {
       "id": "release_tag_only_merged",
       "description": "MR с release_tag имеют статус merged",
       "status": "passed",

@@ -29,6 +29,9 @@ BREAKERS = {
     "mr_author_exists": lambda d: mr(d, 1).update(author={"id": 999}),
     "project_refs_exist": lambda d: mr(d, 1).update(project_id=999),
     "mr_release_exists": lambda d: mr(d, 1).update(release_tag="v9.9.9"),
+    "release_tag_not_reserved": lambda d: d["releases"].append(
+        {**d["releases"][0], "id": 3, "tag": "unreleased"}
+    ),
     "release_tag_only_merged": lambda d: mr(d, 8).update(release_tag="v1.0.0"),
     "merged_at_matches_state": lambda d: mr(d, 1).update(merged_at=None),
     "merged_not_after_release": lambda d: mr(d, 1).update(merged_at="2026-02-01T00:00:00Z"),
@@ -62,6 +65,12 @@ def test_violation_is_detected(mini, check_id):
 def test_schema_violation_is_detected(mini, breaker):
     breaker(mini)
     assert failed_ids(check(mini)) == {"schema_valid"}
+
+
+@pytest.mark.parametrize("tag", ["unreleased", "all", " Unreleased "])
+def test_reserved_release_tag(mini, tag):
+    mini["releases"].append({**mini["releases"][0], "id": 3, "tag": tag})
+    assert failed_ids(check(mini)) == {"release_tag_not_reserved"}
 
 
 def test_broken_json_is_reported():

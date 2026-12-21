@@ -1,8 +1,11 @@
 """Идемпотентная загрузка JSON в SQLite.
 
 Запуск:
-    python -m etl.load                 # upsert по ключам
+    python -m etl.load                 # привести БД к составу файла (upsert по ключам)
     python -m etl.load --reload        # полная перезагрузка фактов
+
+Файл считается полным срезом: чего в нём нет, удаляется из БД, поэтому
+meta.source_sha256 всегда описывает фактические данные.
 
 Всё пишется в одной транзакции. Если проверки качества не пройдены, БД не меняется.
 Ручная переклассификация и её журнал переживают и повторную загрузку, и --reload.
@@ -11,7 +14,7 @@
 import argparse
 import sqlite3
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -178,34 +181,55 @@ def _load_changes(conn: sqlite3.Connection, data: Dataset) -> int:
     return changed
 
 
-def _delete_for_reload(conn: sqlite3.Connection, data: Dataset) -> int:
-    deleted = 0
-    for table in ("mr_changes", "merge_requests", "releases", "projects"):
-        deleted += conn.execute(f"DELETE FROM {table}").rowcount
-    in_source = {u.id for u in data.users}
-    for row in conn.execute("SELECT actor_id FROM actors WHERE is_manual = 0").fetchall():
-        if row["actor_id"] not in in_source:
-            deleted += conn.execute(
-                "DELETE FROM actors WHERE actor_id = ?", (row["actor_id"],)
-            ).rowcount
-    return deleted
+def _delete_missing(conn: sqlite3.Connection, data: Dataset) -> Counter:
+    """Удалить записи, которых нет в файле. Вернуть число удалённых по таблицам."""
+    removed: Counter = Counter()
+    mr_keys = {(m.project_id, m.iid) for m in data.merge_requests}
+    for row in conn.execute("SELECT mr_id, project_id, iid FROM merge_requests").fetchall():
+        if (row["project_id"], row["iid"]) not in mr_keys:
+            for table in ("mr_changes", "merge_requests"):
+                removed[table] += conn.execute(
+                    f"DELETE FROM {table} WHERE mr_id = ?", (row["mr_id"],)
+                ).rowcount
+
+    references = (
+        ("releases", "tag", {r.tag for r in data.releases}, ""),
+        ("projects", "project_id", {p.id for p in data.projects}, ""),
+        # актор с ручным решением остаётся, чтобы решение не потерялось
+        ("actors", "actor_id", {u.id for u in data.users}, " WHERE is_manual = 0"),
+    )
+    for table, column, keys, condition in references:
+        for (key,) in conn.execute(f"SELECT {column} FROM {table}{condition}").fetchall():
+            if key not in keys:
+                removed[table] += conn.execute(
+                    f"DELETE FROM {table} WHERE {column} = ?", (key,)
+                ).rowcount
+    return +removed  # без нулевых счётчиков
 
 
-def _stale_warnings(conn: sqlite3.Connection, data: Dataset) -> list[str]:
-    """Записи, которые есть в БД, но отсутствуют в загруженном файле."""
-    expected = {
-        "actors": ("actor_id", {u.id for u in data.users}),
-        "projects": ("project_id", {p.id for p in data.projects}),
-        "releases": ("tag", {r.tag for r in data.releases}),
-        "merge_requests": ("mr_id", {m.id for m in data.merge_requests}),
-    }
+def _delete_facts(conn: sqlite3.Connection) -> int:
+    """Очистка для --reload. Акторы, их решения и журнал не трогаются."""
+    return sum(
+        conn.execute(f"DELETE FROM {table}").rowcount
+        for table in ("mr_changes", "merge_requests", "releases", "projects")
+    )
+
+
+def _warnings(conn: sqlite3.Connection, data: Dataset, removed: Counter) -> list[str]:
     warnings = []
-    for table, (column, keys) in expected.items():
-        stored = {row[0] for row in conn.execute(f"SELECT {column} FROM {table}")}
-        if stale := stored - keys:
-            warnings.append(
-                f"{table}: {len(stale)} записей нет в источнике (для очистки запустите --reload)"
-            )
+    if removed:
+        counts = ", ".join(f"{table}={count}" for table, count in removed.items())
+        warnings.append(f"Удалены записи, которых нет в файле: {counts}")
+    in_source = {u.id for u in data.users}
+    kept = [
+        row["username"]
+        for row in conn.execute("SELECT actor_id, username FROM actors WHERE is_manual = 1")
+        if row["actor_id"] not in in_source
+    ]
+    if kept:
+        warnings.append(
+            "Нет в файле, но сохранены из-за ручной переклассификации: " + ", ".join(kept)
+        )
     return warnings
 
 
@@ -243,14 +267,19 @@ def load(
     try:
         db.apply_schema(conn)
         with db.transaction(conn):
-            changed = _delete_for_reload(conn, data) if reload else 0
+            # ссылки проверяются при COMMIT: переименованный тег меняется в два шага
+            conn.execute("PRAGMA defer_foreign_keys = ON")
+            removed = _delete_missing(conn, data)
+            changed = sum(removed.values())
+            if reload:
+                changed += _delete_facts(conn)
             changed += _load_actors(conn, data, report["source_sha256"])
             changed += _load_projects(conn, data)
             changed += _load_releases(conn, data)
             changed += _load_merge_requests(conn, data)
             changed += _load_changes(conn, data)
             _write_meta(conn, report, data_changed=changed > 0)
-            warnings = _stale_warnings(conn, data)
+            warnings = _warnings(conn, data, removed)
         rows = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
     finally:
         conn.close()

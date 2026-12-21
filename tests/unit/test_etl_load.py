@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from etl import db
+from etl.classify import reclassify
 from etl.load import DataQualityError, main
 
 DATA_TABLES = ("actors", "projects", "releases", "merge_requests", "mr_changes")
@@ -95,13 +97,43 @@ def test_new_snapshot_updates_and_removes_files(mini, run_load, query):
     ]
 
 
-def test_missing_mr_is_kept_with_warning_until_reload(mini, run_load, query):
+def change_snapshot(data: dict) -> None:
+    """Новый срез: переименован тег, пропали релиз, проект, пользователь и их MR."""
+    data["releases"] = [{**data["releases"][0], "tag": "v1.0.1"}]
+    for mr in data["merge_requests"]:
+        tag = mr.pop("release_tag", None)
+        if tag == "v1.0.0":
+            mr["release_tag"] = "v1.0.1"
+    for iid in (3, 5, 7, 10):  # все MR проекта 11
+        remove_mr(data, iid)
+    data["projects"] = [p for p in data["projects"] if p["id"] != 11]
+    data["users"] = [u for u in data["users"] if u["id"] not in (4, 5)]
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_new_snapshot_equals_fresh_load(mini, run_load, dump, query, db_path, reload):
     run_load(mini)
-    remove_mr(mini, 10)
-    assert any("merge_requests" in w for w in run_load(mini)["warnings"])
-    assert query("SELECT COUNT(*) FROM merge_requests") == [(10,)]
-    assert run_load(mini, reload=True)["warnings"] == []
-    assert query("SELECT COUNT(*) FROM merge_requests") == [(9,)]
+    change_snapshot(mini)
+    summary = run_load(mini, reload=reload)
+    after_update = dump(*DATA_TABLES)
+    meta = dict(query("SELECT key, value FROM meta"))
+    assert meta["source_sha256"] == summary["source_sha256"]
+    assert any("Удалены" in w for w in summary["warnings"])
+
+    db_path.unlink()
+    run_load(mini)
+    assert dump(*DATA_TABLES) == after_update
+
+
+def test_manual_actor_is_kept_when_missing_from_snapshot(mini, run_load, query, db_path):
+    run_load(mini)
+    conn = db.connect(db_path)
+    reclassify(conn, "ci-bot", "ai_agent", "Подтверждено")
+    conn.close()
+    change_snapshot(mini)
+    summary = run_load(mini)
+    assert any("ci-bot" in w for w in summary["warnings"])
+    assert query("SELECT actor_type, is_manual FROM actors WHERE actor_id = 4") == [("ai_agent", 1)]
 
 
 @pytest.mark.parametrize("reload", [False, True])
@@ -119,9 +151,9 @@ def test_failed_check_leaves_db_untouched(mini, run_load, dump, tmp_path, reload
 def test_cli_reports_key_conflict_and_keeps_db(mini, run_load, dump, tmp_path, db_path, capsys):
     run_load(mini)
     before = dump()
-    remove_mr(mini, 10)
-    # новый MR получил id записи, которая осталась в БД
-    mini["merge_requests"][0]["id"] = 9010
+    # два MR обменялись id: upsert по (project_id, iid) не может применить это построчно
+    first, second = mini["merge_requests"][:2]
+    first["id"], second["id"] = second["id"], first["id"]
     source = tmp_path / "conflict.json"
     source.write_text(json.dumps(mini), encoding="utf-8")
     args = ["--source", str(source), "--db", str(db_path), "--report", str(tmp_path / "r.json")]

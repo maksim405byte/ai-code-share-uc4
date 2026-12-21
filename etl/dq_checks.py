@@ -21,6 +21,8 @@ from etl.config import CONTRACT_VERSION, DEFAULT_DQ_REPORT, DEFAULT_SOURCE
 from etl.models import Dataset, MergeRequest
 
 MAX_LISTED = 50  # в отчёт попадают первые N нарушений, violation_count содержит все
+# значения параметра «релиз» в расчётном ядре, тегом релиза быть не могут
+RESERVED_TAGS = ("unreleased", "all")
 
 
 def _mr(mr: MergeRequest) -> str:
@@ -127,6 +129,14 @@ def mr_release_exists(data: Dataset) -> list[str]:
     ]
 
 
+def release_tag_not_reserved(data: Dataset) -> list[str]:
+    return [
+        f"release id={r.id}: tag={r.tag!r} зарезервирован"
+        for r in data.releases
+        if r.tag.strip().casefold() in RESERVED_TAGS
+    ]
+
+
 def release_tag_only_merged(data: Dataset) -> list[str]:
     return [
         f"{_mr(m)}: state={m.state}, release_tag={m.release_tag}"
@@ -164,6 +174,7 @@ CHECKS: list[tuple[Callable[[Dataset], list[str]], str]] = [
     (mr_author_exists, "Автор каждого MR существует"),
     (project_refs_exist, "Ссылки на проекты существуют"),
     (mr_release_exists, "Релиз каждого MR существует"),
+    (release_tag_not_reserved, "Тег релиза не равен unreleased или all"),
     (release_tag_only_merged, "MR с release_tag имеют статус merged"),
     (merged_at_matches_state, "merged_at заполнен только у merged"),
     (merged_not_after_release, "merged_at не позже released_at"),
