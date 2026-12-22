@@ -68,8 +68,8 @@ type Row = {
   state: string
   release_tag: string | null
 }
-export const demo = import.meta.env.VITE_USE_API !== 'true'
-const base = import.meta.env.VITE_API_BASE || '/api/v1'
+export const demo = import.meta.env?.VITE_USE_API !== 'true'
+const base = import.meta.env?.VITE_API_BASE || '/api/v1'
 async function get<T>(url: string, signal: AbortSignal): Promise<T> {
   const res = await fetch(url, { signal })
   if (!res.ok) throw Error('Запрос отклонён (' + res.status + ')')
