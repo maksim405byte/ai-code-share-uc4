@@ -1,0 +1,554 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UC-4 share report (draft 0.1.0)",
+  "description": "compute_share is the root report. Other report types are available as named definitions. Percentages use a 0–100 scale.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["meta", "totals", "groups", "trace"],
+  "properties": {
+    "meta": { "$ref": "#/$defs/meta" },
+    "totals": { "$ref": "#/$defs/breakdown", "unevaluatedProperties": false },
+    "groups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/group" }
+    },
+    "trace": {
+      "description": "Calculation counts for a valid input with unique MR keys.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_mr_count", "selected_mr_count"],
+      "properties": {
+        "input_mr_count": { "$ref": "#/$defs/count" },
+        "selected_mr_count": { "$ref": "#/$defs/count" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": null } } } } },
+      "then": { "properties": { "groups": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "mr" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "$ref": "#/$defs/mr_key" } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "file" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "$ref": "#/$defs/file_key" } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "project" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": "integer" } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "const": "author" } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["integer", "null"] } } } } } }
+    },
+    {
+      "if": { "properties": { "meta": { "properties": { "group_by": { "enum": ["release", "project_group", "role", "extension"] } } } } },
+      "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["string", "null"] } } } } } }
+    }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "instant": { "type": "string", "format": "date-time" },
+    "actor_type": { "enum": ["ai_agent", "human", "unknown"] },
+    "share": {
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "mr_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "iid"],
+      "properties": {
+        "project_id": { "type": "integer" },
+        "iid": { "type": "integer" }
+      }
+    },
+    "file_key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project_id", "file_path"],
+      "properties": {
+        "project_id": { "type": "integer" },
+        "file_path": { "type": "string", "minLength": 1 }
+      }
+    },
+    "version_metadata": {
+      "type": "object",
+      "required": ["metric_version", "report_schema_version"],
+      "properties": {
+        "metric_version": { "const": "1.0.0" },
+        "report_schema_version": { "const": "0.1.0" },
+        "contract_version": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Version of the normalized input contract supplied by the caller."
+        },
+        "dataset_sha256": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[0-9a-f]{64}$" },
+        "calculated_at": { "$ref": "#/$defs/instant", "description": "Caller-supplied calculation time, serialized in UTC." }
+      },
+      "dependentRequired": {
+        "contract_version": ["dataset_sha256", "calculated_at"],
+        "dataset_sha256": ["contract_version", "calculated_at"],
+        "calculated_at": ["contract_version", "dataset_sha256"]
+      }
+    },
+    "meta": {
+      "$ref": "#/$defs/version_metadata",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope", "group_by"],
+      "properties": {
+        "metric": { "enum": ["M1", "M2", "M3"] },
+        "measure": { "enum": ["churn", "added", "mr_count"] },
+        "scope": { "$ref": "#/$defs/scope" },
+        "group_by": { "enum": [null, "release", "project", "project_group", "author", "role", "mr", "file", "extension"] }
+      },
+      "if": { "properties": { "group_by": { "enum": ["file", "extension"] } } },
+      "then": { "properties": { "metric": { "enum": ["M1", "M2"] } } },
+      "oneOf": [
+        { "properties": { "metric": { "const": "M1" }, "measure": { "const": "churn" } } },
+        { "properties": { "metric": { "const": "M2" }, "measure": { "const": "added" } } },
+        { "properties": { "metric": { "const": "M3" }, "measure": { "const": "mr_count" } } }
+      ]
+    },
+    "scope": {
+      "description": "Filters combine with AND. Within a filter, values combine with OR. A null filter is unrestricted. An empty array matches no MRs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coverage", "release_tags", "project_ids", "group_paths", "author_ids", "roles", "mr_keys"],
+      "properties": {
+        "coverage": { "enum": ["merged", "all"], "default": "merged" },
+        "release_tags": {
+          "description": "Effective release keys of merged MRs. The string unreleased represents untagged merged MRs. A null array item filters for non-merged MRs regardless of tag.",
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "project_ids": {
+          "type": ["array", "null"],
+          "items": { "type": "integer" }
+        },
+        "group_paths": {
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "author_ids": {
+          "type": ["array", "null"],
+          "items": { "type": ["integer", "null"] }
+        },
+        "roles": {
+          "type": ["array", "null"],
+          "items": { "type": ["string", "null"] }
+        },
+        "mr_keys": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/mr_key" }
+        },
+        "merged_from": {
+          "$ref": "#/$defs/instant",
+          "description": "Inclusive lower bound on merged_at. A period filter excludes MRs without merged_at."
+        },
+        "merged_to": {
+          "$ref": "#/$defs/instant",
+          "description": "Exclusive upper bound on merged_at."
+        }
+      }
+    },
+    "amounts": {
+      "type": "object",
+      "required": ["added_lines", "removed_lines", "churn_lines", "mr_count", "measure_value"],
+      "properties": {
+        "added_lines": { "$ref": "#/$defs/count" },
+        "removed_lines": { "$ref": "#/$defs/count" },
+        "churn_lines": { "$ref": "#/$defs/count", "description": "Added plus removed lines." },
+        "mr_count": {
+          "$ref": "#/$defs/count",
+          "description": "Number of distinct (project_id, iid) pairs in this breakdown. In file and extension groupings this count is local to each group and is not additive across groups."
+        },
+        "measure_value": {
+          "$ref": "#/$defs/count",
+          "description": "Value of the requested measure: churn_lines for M1, added_lines for M2, and mr_count for M3."
+        }
+      }
+    },
+    "category": {
+      "$ref": "#/$defs/amounts",
+      "unevaluatedProperties": false,
+      "required": ["share"],
+      "properties": {
+        "share": {
+          "$ref": "#/$defs/share",
+          "description": "Percentage of the parent (group or slice) measure attributed to this category, or null when the parent measure is zero."
+        }
+      }
+    },
+    "breakdown": {
+      "$ref": "#/$defs/amounts",
+      "required": ["categories"],
+      "properties": {
+        "categories": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ai_agent", "human", "unknown"],
+          "properties": {
+            "ai_agent": { "$ref": "#/$defs/category" },
+            "human": { "$ref": "#/$defs/category" },
+            "unknown": { "$ref": "#/$defs/category" }
+          }
+        }
+      }
+    },
+    "group": {
+      "$ref": "#/$defs/group_fields",
+      "unevaluatedProperties": false
+    },
+    "group_fields": {
+      "$ref": "#/$defs/breakdown",
+      "required": ["key", "share_of_slice"],
+      "properties": {
+        "key": {
+          "description": "Key for the selected grouping. Extension keys use the lowercase final suffix without the dot, or null when absent. Non-merged MRs have a null release key. MR and file keys are composite objects.",
+          "anyOf": [
+            { "type": ["string", "integer", "null"] },
+            { "$ref": "#/$defs/mr_key" },
+            { "$ref": "#/$defs/file_key" }
+          ]
+        },
+        "share_of_slice": {
+          "$ref": "#/$defs/share",
+          "description": "Percentage of the slice measure contributed by the group, or null when the slice measure is zero."
+        }
+      }
+    },
+    "report_meta": {
+      "$ref": "#/$defs/version_metadata",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope"],
+      "properties": {
+        "metric": { "const": "M1" },
+        "measure": { "const": "churn" },
+        "scope": { "$ref": "#/$defs/scope" }
+      }
+    },
+    "release_author": {
+      "$ref": "#/$defs/group_fields",
+      "unevaluatedProperties": false,
+      "required": ["names", "actor_types", "roles"],
+      "properties": {
+        "key": { "type": ["integer", "null"] },
+        "names": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "actor_types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/actor_type" } },
+        "roles": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": ["string", "null"] } }
+      }
+    },
+    "release_top_file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "churn_lines", "ai_share"],
+      "properties": {
+        "key": { "$ref": "#/$defs/file_key" },
+        "churn_lines": { "$ref": "#/$defs/count" },
+        "ai_share": { "$ref": "#/$defs/share", "description": "Share of the file's selected churn attributed to AI." }
+      }
+    },
+    "line_counts": {
+      "type": "object",
+      "required": ["added_lines", "removed_lines", "churn_lines"],
+      "properties": {
+        "added_lines": { "$ref": "#/$defs/count" },
+        "removed_lines": { "$ref": "#/$defs/count" },
+        "churn_lines": { "$ref": "#/$defs/count" }
+      }
+    },
+    "release_mr_file": {
+      "$ref": "#/$defs/line_counts",
+      "unevaluatedProperties": false,
+      "required": ["file_path"],
+      "properties": { "file_path": { "type": "string", "minLength": 1 } }
+    },
+    "release_mr": {
+      "$ref": "#/$defs/line_counts",
+      "unevaluatedProperties": false,
+      "required": ["key", "title", "author", "files"],
+      "properties": {
+        "key": { "$ref": "#/$defs/mr_key" },
+        "title": { "type": ["string", "null"] },
+        "author": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "name", "actor_type", "role"],
+          "properties": {
+            "id": { "type": ["integer", "null"] },
+            "name": { "type": ["string", "null"] },
+            "actor_type": { "$ref": "#/$defs/actor_type" },
+            "role": { "type": ["string", "null"] }
+          }
+        },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/release_mr_file" } }
+      }
+    },
+    "release_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meta", "release_tag", "totals", "breakdowns", "top_files", "merge_requests"],
+      "properties": {
+        "meta": { "$ref": "#/$defs/report_meta" },
+        "release_tag": { "type": "string", "minLength": 1 },
+        "totals": { "$ref": "#/$defs/breakdown", "unevaluatedProperties": false },
+        "breakdowns": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["authors", "roles", "projects", "project_groups", "extensions"],
+          "properties": {
+            "authors": { "type": "array", "items": { "$ref": "#/$defs/release_author" } },
+            "roles": { "type": "array", "items": { "$ref": "#/$defs/group" } },
+            "projects": { "type": "array", "items": { "$ref": "#/$defs/group" } },
+            "project_groups": { "type": "array", "items": { "$ref": "#/$defs/group" } },
+            "extensions": { "type": "array", "items": { "$ref": "#/$defs/group" } }
+          }
+        },
+        "top_files": {
+          "type": "array",
+          "description": "Files ordered by descending churn, then by project ID and path.",
+          "items": { "$ref": "#/$defs/release_top_file" }
+        },
+        "merge_requests": { "type": "array", "items": { "$ref": "#/$defs/release_mr" } }
+      }
+    },
+    "trend_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["release_tag", "released_at", "churn_lines", "mr_count", "shares", "ai_delta_pp"],
+      "properties": {
+        "release_tag": { "type": "string", "minLength": 1 },
+        "released_at": { "anyOf": [ { "$ref": "#/$defs/instant" }, { "type": "null" } ] },
+        "churn_lines": { "$ref": "#/$defs/count" },
+        "mr_count": { "$ref": "#/$defs/count" },
+        "shares": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ai_agent", "human", "unknown"],
+          "properties": {
+            "ai_agent": { "$ref": "#/$defs/share" },
+            "human": { "$ref": "#/$defs/share" },
+            "unknown": { "$ref": "#/$defs/share" }
+          }
+        },
+        "ai_delta_pp": {
+          "type": ["number", "null"],
+          "minimum": -100,
+          "maximum": 100,
+          "description": "Difference from the immediately preceding point in percentage points, or null if either share is unavailable."
+        }
+      },
+      "if": { "properties": { "release_tag": { "const": "unreleased" } } },
+      "then": { "properties": { "released_at": { "type": "null" } } },
+      "else": { "properties": { "released_at": { "$ref": "#/$defs/instant" } } }
+    },
+    "trend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meta", "points"],
+      "properties": {
+        "meta": {
+          "$ref": "#/$defs/report_meta",
+          "properties": { "scope": { "properties": { "coverage": { "const": "merged" } } } }
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Catalog releases ordered by released_at and tag, followed by unreleased. Empty points retain zero volume and null shares.",
+          "items": { "$ref": "#/$defs/trend_point" }
+        }
+      }
+    },
+    "ratio": {
+      "type": "object",
+      "required": ["numerator", "denominator", "share"],
+      "properties": {
+        "numerator": { "$ref": "#/$defs/count" },
+        "denominator": { "$ref": "#/$defs/count" },
+        "share": { "$ref": "#/$defs/share" }
+      }
+    },
+    "source_mr": {
+      "$ref": "#/$defs/line_counts",
+      "required": ["project_id", "mr_id", "iid", "actor_type"],
+      "properties": {
+        "project_id": { "type": "integer" },
+        "mr_id": { "type": ["integer", "null"], "description": "Source MR ID, when supplied." },
+        "iid": { "type": "integer" },
+        "actor_type": { "$ref": "#/$defs/actor_type" }
+      }
+    },
+    "source_file_change": {
+      "$ref": "#/$defs/source_mr",
+      "required": ["file_path"],
+      "properties": { "file_path": { "type": "string", "minLength": 1 } }
+    },
+    "trace_contribution": {
+      "type": "object",
+      "required": ["contribution", "group_key"],
+      "properties": {
+        "contribution": { "$ref": "#/$defs/count" },
+        "group_key": { "$ref": "#/$defs/group_fields/properties/key" }
+      }
+    },
+    "trace_file_row": {
+      "allOf": [
+        { "$ref": "#/$defs/source_file_change" },
+        { "$ref": "#/$defs/trace_contribution" }
+      ],
+      "unevaluatedProperties": false
+    },
+    "trace_mr_row": {
+      "allOf": [
+        { "$ref": "#/$defs/source_mr" },
+        { "$ref": "#/$defs/trace_contribution" }
+      ],
+      "unevaluatedProperties": false,
+      "required": ["files"],
+      "properties": {
+        "contribution": { "const": 1 },
+        "files": { "type": "array", "items": { "$ref": "#/$defs/release_mr_file" } }
+      }
+    },
+    "explain": {
+      "$ref": "#/$defs/ratio",
+      "unevaluatedProperties": false,
+      "required": ["meta", "actor_type", "groups", "rows"],
+      "properties": {
+        "meta": { "$ref": "#/$defs/meta" },
+        "actor_type": {
+          "description": "The numerator and rows are restricted to this category when supplied. The denominator includes all categories.",
+          "anyOf": [{ "$ref": "#/$defs/actor_type" }, { "type": "null" }]
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ratio",
+            "unevaluatedProperties": false,
+            "required": ["key"],
+            "properties": { "key": { "$ref": "#/$defs/group_fields/properties/key" } }
+          }
+        },
+        "rows": { "type": "array" }
+      },
+      "if": { "properties": { "meta": { "properties": { "metric": { "const": "M3" } } } } },
+      "then": { "properties": { "rows": { "items": { "$ref": "#/$defs/trace_mr_row" } } } },
+      "else": { "properties": { "rows": { "items": { "$ref": "#/$defs/trace_file_row" } } } }
+    },
+    "file_coverage_count": {
+      "type": "object",
+      "required": ["file_count", "share"],
+      "properties": {
+        "file_count": { "$ref": "#/$defs/count" },
+        "share": { "$ref": "#/$defs/share" }
+      }
+    },
+    "actor_combination": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/actor_type" }
+    },
+    "file_share_meta": {
+      "$ref": "#/$defs/version_metadata",
+      "type": "object",
+      "unevaluatedProperties": false,
+      "required": ["metric", "measure", "scope"],
+      "properties": {
+        "metric": { "const": "M4" },
+        "measure": { "const": "unique_files" },
+        "scope": { "$ref": "#/$defs/scope" }
+      }
+    },
+    "file_share": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meta", "file_count", "categories", "combinations", "mixed_file_count", "files"],
+      "properties": {
+        "meta": { "$ref": "#/$defs/file_share_meta" },
+        "file_count": { "$ref": "#/$defs/count", "description": "M4 denominator: distinct project and path pairs with positive aggregate churn in the slice." },
+        "categories": {
+          "description": "Overlapping file counts based on positive churn from each category.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ai_agent", "human", "unknown"],
+          "properties": {
+            "ai_agent": { "$ref": "#/$defs/file_coverage_count", "unevaluatedProperties": false },
+            "human": { "$ref": "#/$defs/file_coverage_count", "unevaluatedProperties": false },
+            "unknown": { "$ref": "#/$defs/file_coverage_count", "unevaluatedProperties": false }
+          }
+        },
+        "combinations": {
+          "description": "Disjoint, exact nonempty combinations of the categories with positive churn on each counted file.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file_coverage_count",
+            "unevaluatedProperties": false,
+            "required": ["actor_types"],
+            "properties": { "actor_types": { "$ref": "#/$defs/actor_combination" } }
+          }
+        },
+        "mixed_file_count": { "$ref": "#/$defs/count" },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "actor_types", "changes"],
+            "properties": {
+              "key": { "$ref": "#/$defs/file_key" },
+              "actor_types": { "$ref": "#/$defs/actor_combination" },
+              "changes": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/source_file_change", "unevaluatedProperties": false }
+              }
+            }
+          }
+        }
+      }
+    },
+    "coverage_comparison": {
+      "description": "Paired merged and all reports using the same metric and all other filters.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["merged", "all"],
+      "properties": {
+        "merged": { "oneOf": [{ "$ref": "#" }, { "$ref": "#/$defs/file_share" }] },
+        "all": { "oneOf": [{ "$ref": "#" }, { "$ref": "#/$defs/file_share" }] }
+      }
+    },
+    "report_run": {
+      "description": "Draft record for one report and its effective scope, before database persistence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["report_kind", "coverage", "meta", "parameters"],
+      "properties": {
+        "report_kind": { "enum": ["share", "file_share", "explain", "release_report", "trend"] },
+        "coverage": { "enum": ["merged", "all"] },
+        "meta": {
+          "oneOf": [
+            { "$ref": "#/$defs/meta" },
+            { "$ref": "#/$defs/report_meta" },
+            { "$ref": "#/$defs/file_share_meta" }
+          ]
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "release_tag": { "type": "string", "minLength": 1 },
+            "actor_type": { "anyOf": [{ "$ref": "#/$defs/actor_type" }, { "type": "null" }] }
+          }
+        }
+      }
+    }
+  }
+}
