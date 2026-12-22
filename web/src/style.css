@@ -146,7 +146,7 @@ select {
 .panel,
 dialog {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 6px;
   padding: 22px;
   margin-top: 18px;
@@ -155,6 +155,7 @@ dialog {
   margin: 18px 0;
 }
 .cards button {
+  border: 0;
   flex: 1;
   text-align: left;
   padding: 16px 20px;
