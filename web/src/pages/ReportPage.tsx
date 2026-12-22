@@ -13,15 +13,8 @@ import {
 } from '../api/client'
 import '../style.css'
 
-export const num = (v: number) =>
-  v.toLocaleString('ru-RU', { useGrouping: 'always' })
-export const pct = (v: number | null) =>
-  v === null
-    ? 'н/д'
-    : v.toLocaleString('ru-RU', {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }) + ' %'
+import { num, pct } from '../format'
+import { Breakdown, Trace } from '../components/Breakdown'
 const releaseName = (tag: string) => (tag === 'unreleased' ? 'Без релиза' : tag)
 const actors = Object.keys(names) as Actor[]
 export default function ReportPage() {
@@ -37,6 +30,7 @@ export default function ReportPage() {
   useEffect(() => {
     const c = new AbortController()
     show(undefined)
+    open(undefined)
     fail('')
     load(filter, c.signal)
       .then((r) => {
@@ -224,6 +218,14 @@ export default function ReportPage() {
               </div>
             </div>
           </section>
+          <Breakdown data={report.data} filter={filter} open={open} />
+          {detail && (
+            <Trace
+              filter={filter}
+              detail={detail}
+              close={() => open(undefined)}
+            />
+          )}
           <footer>
             Метрика {report.meta.metric_version}　·　Контракт{' '}
             {report.meta.contract_version}　·　Данные SHA-256{' '}

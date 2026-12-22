@@ -260,3 +260,89 @@ footer {
     font-size: 10px;
   }
 }
+nav,
+.tools {
+  margin: 16px 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tools {
+  display: flex;
+}
+.tools select,
+input {
+  width: auto;
+  margin: 0;
+  padding: 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  font: inherit;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 10px;
+  white-space: nowrap;
+}
+th {
+  font-weight: 500;
+  color: #53647a;
+  background: #f6f8fb;
+}
+th:first-child,
+td:first-child,
+dialog td:nth-child(2),
+dialog th:nth-child(2) {
+  text-align: left;
+}
+td button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #4338b8;
+}
+section tbody tr {
+  cursor: pointer;
+}
+tbody tr:hover {
+  background: #f5f6ff;
+}
+dialog {
+  margin: auto;
+  max-width: min(95vw, 900px);
+  width: 850px;
+  max-height: 80vh;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #14263a70;
+}
+dialog .heading {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+@media print {
+  th,
+  td {
+    font-size: 10px;
+    padding: 4px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  nav button[aria-pressed='false'] {
+    display: none;
+  }
+  table {
+    table-layout: fixed;
+  }
+  .panel:last-of-type {
+    break-inside: auto;
+  }
+}
