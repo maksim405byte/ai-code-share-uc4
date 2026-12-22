@@ -11,6 +11,7 @@ import {
   type Report,
   type Detail,
 } from '../api/client'
+import '@fontsource-variable/jetbrains-mono'
 import '../style.css'
 
 import { num, pct } from '../format'
@@ -18,6 +19,20 @@ import { Breakdown, Trace } from '../components/Breakdown'
 const releaseName = (tag: string) => (tag === 'unreleased' ? 'Без релиза' : tag)
 const actors = Object.keys(names) as Actor[]
 export default function ReportPage() {
+  const [dark, setDark] = useState(
+    document.documentElement.dataset.theme === 'dark',
+  )
+  function toggleTheme() {
+    const theme = dark ? 'light' : 'dark'
+    document.documentElement.dataset.theme = theme
+    setDark(!dark)
+    try {
+      localStorage.setItem('report-theme', theme)
+    } catch {
+      // При отключённом хранилище выбор действует до перезагрузки.
+    }
+  }
+
   const [filter, set] = useState<Filter>({
     release: 'all',
     coverage: 'merged',
@@ -51,6 +66,28 @@ export default function ReportPage() {
         </span>
         <div className="actions">
           {demo && <small>Локальные данные</small>}
+          <button className="theme" onClick={toggleTheme}>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              {dark ? (
+                <>
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+                </>
+              ) : (
+                <path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z" />
+              )}
+            </svg>
+            {dark ? 'Светлая тема' : 'Тёмная тема'}
+          </button>
           <button onClick={() => window.print()}>Печать</button>
           {['CSV', 'XLSX', 'JSON'].map((x) =>
             demo ? (
@@ -197,7 +234,7 @@ export default function ReportPage() {
                         <Bar
                           dataKey="ai_agent"
                           fill="var(--ai)"
-                          radius={[5, 5, 0, 0]}
+                          radius={[2, 2, 0, 0]}
                           maxBarSize={49}
                           isAnimationActive={false}
                         />
