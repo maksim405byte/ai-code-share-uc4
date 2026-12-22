@@ -195,6 +195,14 @@ class ComputeShareTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "non-empty, non-reserved tag"):
                     replace(self.ai, release_tag=bad_tag)
 
+    def test_normalized_mr_accepts_only_contract_states(self):
+        for state in ("opened", "closed", "merged"):
+            with self.subTest(state=state):
+                self.assertEqual(replace(self.ai, state=state).state, state)
+        for state in ("", "open", "MERGED", " merged ", None):
+            with self.subTest(state=state), self.assertRaisesRegex(ValueError, "Unknown MR state"):
+                replace(self.ai, state=state)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -106,14 +106,15 @@ def build_trend(
     scope: ScopeParams = ScopeParams(),
     context: ReportContext | None = None,
 ) -> dict[str, Any]:
-    """Build dated M1 points and a final undated unreleased point."""
+    """Build dated M1 points and a final undated point from merged MRs."""
     catalog: dict[str, NormalizedRelease] = {}
     for release in releases:
         if release.tag in catalog:
             raise ValueError(f"Duplicate release tag: {release.tag!r}")
         catalog[release.tag] = release
 
-    report = compute_share(records, scope=scope, group_by="release", context=context)
+    merged_scope = replace(scope, coverage="merged")
+    report = compute_share(records, scope=merged_scope, group_by="release", context=context)
     groups = {group["key"]: group for group in report["groups"] if group["key"] is not None}
     missing_tags = groups.keys() - catalog.keys() - {UNRELEASED}
     if missing_tags:
@@ -122,7 +123,7 @@ def build_trend(
     dated = [
         (release.tag, release.released_at.isoformat())
         for release in ordered
-        if scope.release_tags is None or release.tag in scope.release_tags
+        if merged_scope.release_tags is None or release.tag in merged_scope.release_tags
     ]
 
     points = []

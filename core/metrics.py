@@ -294,7 +294,7 @@ def compute_file_share(
 ) -> dict[str, Any]:
     """Count unique files and their overlapping coverage by actor category.
 
-    Draft rule: only files with positive selected churn enter the denominator.
+    Only files with positive selected churn enter the denominator.
     A category touches a file only through its own positive churn.
     """
     input_mrs = _index_mrs(records)

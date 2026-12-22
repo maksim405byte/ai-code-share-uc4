@@ -1,12 +1,12 @@
 # Ядро У2 для UC-4
 
-Ядро принимает нормализованные записи на Python 3.11+ и возвращает словари, пригодные для сериализации в JSON. Ввод-вывод и передача метаданных расчёта находятся на стороне вызывающего компонента.
+Расчётные функции принимают нормализованные записи на Python 3.11+ и возвращают словари, пригодные для сериализации в JSON. Для чтения базы У1 используется отдельный адаптер [`core.repository`](repository.py).
 
 ## Входные модели
 
 | Модель | Обязательные поля | Необязательные поля |
 |---|---|---|
-| [`NormalizedMR`](models.py) | `project_id: int`, `iid: int`, `state: str`, `added_lines: int`, `removed_lines: int` | `actor_type: str`, `release_tag: str`, `group_path: str`, `author_id: int`, `role: str`, `merged_at: datetime`, `title: str`, `author_name: str`, `mr_id: int`. Все допускают `None`. |
+| [`NormalizedMR`](models.py) | `project_id: int`, `iid: int`, `state: str` со значением `opened`, `closed` или `merged`, `added_lines: int`, `removed_lines: int` | `actor_type: str`, `release_tag: str`, `group_path: str`, `author_id: int`, `role: str`, `merged_at: datetime`, `title: str`, `author_name: str`, `mr_id: int`. Все допускают `None`. |
 | [`NormalizedFileChange`](models.py) | `project_id: int`, `iid: int`, `file_path: str`, `added_lines: int`, `removed_lines: int` | — |
 | [`NormalizedRelease`](models.py) | `tag: str`, `released_at: datetime` | — |
 | [`ReportContext`](models.py) | `contract_version: str`, `dataset_sha256: str`, `calculated_at: datetime` | Сам объект необязателен. При передаче нужны все три поля. |
@@ -29,7 +29,7 @@
 
 Доли выражены в процентах без промежуточного округления. Для M1–M3 знаменатель — значение выбранной меры по всем категориям соответствующего среза или группы. `categories.*.share` — доля внутри группы, `share_of_slice` — вклад всей группы в срез. При нулевом знаменателе доля равна `null`.
 
-Для M4 знаменатель — число уникальных затронутых файлов. Один файл может входить в числители нескольких категорий. `combinations` образуют непересекающиеся множества файлов с точным набором категорий, `mixed_file_count` считает файлы с двумя или тремя категориями. **Черновое допущение для согласования с У1 и У3** — файлы с нулевым суммарным churn в выбранном срезе исключаются из результата и знаменателя. В детализации файла, вошедшего в расчёт, сохраняются также его отдельные записи с нулевым churn.
+Для M4 знаменатель — число уникальных затронутых файлов. Один файл может входить в числители нескольких категорий. `combinations` образуют непересекающиеся множества файлов с точным набором категорий, `mixed_file_count` считает файлы с двумя или тремя категориями. По согласованному правилу файлы с нулевым суммарным churn в выбранном срезе исключаются из результата и знаменателя. В детализации файла, вошедшего в расчёт, сохраняются также его отдельные записи с нулевым churn.
 
 ## Срезы и группировки
 
@@ -51,7 +51,7 @@
 | `core.metrics.compare_coverage(records, *, metric="M1", scope=ScopeParams(), group_by=None, file_changes=None, context=None)` | Пара полных отчётов `merged` и `all` с теми же остальными фильтрами и контекстом. Поддерживает M1–M4. [`$defs/coverage_comparison`](../contracts/report.schema.json#/$defs/coverage_comparison) |
 | `core.trace.explain(records, *, file_changes, metric="M1", scope=ScopeParams(), group_by=None, actor_type=None, context=None)` | `numerator`, `denominator`, `share`, `groups` и строки `rows`. `actor_type` ограничивает строки и числитель. Знаменатель учитывает все категории. Для M1–M2 строка соответствует файловому изменению, для M3 — MR со списком файлов. [`$defs/explain`](../contracts/report.schema.json#/$defs/explain) |
 | `core.reports.build_release_report(records, *, release_tag, file_changes, scope=ScopeParams(), top_n=10, context=None)` | M1 для тега или `unreleased`, разбивки, топ файлов и список MR. Тег пересекается с фильтром релизов. `top_n=None` возвращает все файлы. [`$defs/release_report`](../contracts/report.schema.json#/$defs/release_report) |
-| `core.reports.build_trend(records, releases, *, scope=ScopeParams(), context=None)` | Точки M1 по датам релизов, затем `unreleased`. Пустые точки имеют нулевой объём и доли `null`. Дельта AI в процентных пунктах относится к предыдущей точке и равна `null`, если отсутствует одна из долей. [`$defs/trend`](../contracts/report.schema.json#/$defs/trend) |
+| `core.reports.build_trend(records, releases, *, scope=ScopeParams(), context=None)` | Точки M1 по датам релизов, затем `unreleased`. Охват всегда `merged`, остальные фильтры сохраняются. Пустые точки имеют нулевой объём и доли `null`. Дельта AI в процентных пунктах относится к предыдущей точке и равна `null`, если отсутствует одна из долей. [`$defs/trend`](../contracts/report.schema.json#/$defs/trend) |
 | `core.metadata.build_report_run(report: Mapping[str, Any], *, context=None)` | Черновая запись с типом отчёта, охватом, копией `meta` и специфичными параметрами (`release_tag` или `actor_type`). Для сравнения передаётся один из вложенных отчётов. [`$defs/report_run`](../contracts/report.schema.json#/$defs/report_run) |
 
 `meta.metric_version` версии `1.0.0` относится к метрикам. `meta.report_schema_version` версии `0.1.0` относится к формату отчёта. Поля `contract_version`, `dataset_sha256` и `calculated_at` появляются только из явного контекста. `build_report_run` наследует переданный ранее контекст или принимает его при формировании записи. Расхождение с уже переданными значениями вызывает `ValueError`. Системное время и идентификатор записи ядро не генерирует.
@@ -85,6 +85,32 @@ trend = build_trend(mrs, releases, scope=scope, context=context)
 run = build_report_run(comparison["merged"])
 ```
 
+## Подключение SQLite для У3
+
+`SQLiteRepository(path: str | Path).read_snapshot(*, calculated_at: datetime | None = None) -> RepositorySnapshot` читает `v_mr_lines`, `v_file_changes`, `releases` и, при запросе контекста, `meta` из существующей базы У1 в одной транзакции только для чтения. Снимок содержит кортежи `mrs`, `file_changes` и `releases` и поле `context`. Для вычислений с актуальной классификацией акторов следует прочитать новый снимок.
+
+Передайте timezone-aware время расчёта из сервиса У3, чтобы получить `ReportContext` с версией входного контракта и SHA-256 исходных данных. При пропуске времени `context` равен `None`. Если запросили контекст, а нужных полей нет в `meta`, адаптер вернёт `ValueError`. Отсутствующая база вызывает `sqlite3.OperationalError`. Состав представлений описан в [контракте У1](../contracts/data-contract.v1.md#7-что-получает-расчётное-ядро).
+
+```python
+from datetime import datetime, timezone
+
+from core.metrics import compute_share
+from core.reports import build_trend
+from core.repository import SQLiteRepository
+from core.scopes import ScopeParams
+
+# Путь к базе, подготовленной У1. Время передаёт вызывающий сервис.
+snapshot = SQLiteRepository("data/ai_share.db").read_snapshot(calculated_at=datetime.now(timezone.utc))
+scope = ScopeParams(coverage="all", project_ids=(101,))
+
+share = compute_share(
+    snapshot.mrs, group_by="extension", file_changes=snapshot.file_changes,
+    scope=scope, context=snapshot.context,
+)
+trend = build_trend(snapshot.mrs, snapshot.releases, scope=scope, context=snapshot.context)
+assert trend["meta"]["scope"]["coverage"] == "merged"
+```
+
 ## Что передаёт У1
 
 - Уникальные нормализованные MR со статусом, суммами строк, типом автора, проектом и релизным тегом. Для фильтрации по времени нужен `merged_at`. Для подписей и дополнительных разрезов передаются метаданные автора, группы проекта и название MR. Для трассировки исходного идентификатора передаётся `mr_id`.
@@ -94,9 +120,11 @@ run = build_report_run(comparison["merged"])
 
 ## Тесты
 
-Из корня репозитория запустить все unit-тесты и проверить синтаксис черновой схемы:
+Из корня репозитория установить зависимости в виртуальном окружении Python 3.11+ и запустить unit- и интеграционные тесты. Интеграционные тесты создают SQLite во временной директории.
 
 ```sh
-python3 -B -m unittest discover -s tests/unit -p 'test_*.py' -v
-python3 -B -m json.tool contracts/report.schema.json > /dev/null
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt pytest
+.venv/bin/python -m pytest
+.venv/bin/python -m json.tool contracts/report.schema.json > /dev/null
 ```

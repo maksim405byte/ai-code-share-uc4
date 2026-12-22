@@ -63,6 +63,8 @@ class NormalizedMR:
     mr_id: int | None = None
 
     def __post_init__(self) -> None:
+        if self.state not in ("opened", "closed", "merged"):
+            raise ValueError(f"Unknown MR state: {self.state!r}; expected opened, closed or merged")
         _validate_line_counts(self.added_lines, self.removed_lines)
         if self.release_tag in ("", UNRELEASED):
             raise ValueError("release_tag must be None or a non-empty, non-reserved tag")

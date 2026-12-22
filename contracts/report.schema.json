@@ -354,7 +354,10 @@
       "additionalProperties": false,
       "required": ["meta", "points"],
       "properties": {
-        "meta": { "$ref": "#/$defs/report_meta" },
+        "meta": {
+          "$ref": "#/$defs/report_meta",
+          "properties": { "scope": { "properties": { "coverage": { "const": "merged" } } } }
+        },
         "points": {
           "type": "array",
           "minItems": 1,
@@ -470,7 +473,7 @@
       "required": ["meta", "file_count", "categories", "combinations", "mixed_file_count", "files"],
       "properties": {
         "meta": { "$ref": "#/$defs/file_share_meta" },
-        "file_count": { "$ref": "#/$defs/count", "description": "Draft M4 denominator: distinct project and path pairs with positive aggregate churn in the slice." },
+        "file_count": { "$ref": "#/$defs/count", "description": "M4 denominator: distinct project and path pairs with positive aggregate churn in the slice." },
         "categories": {
           "description": "Overlapping file counts based on positive churn from each category.",
           "type": "object",

@@ -162,6 +162,7 @@ class TrendTests(unittest.TestCase):
 
     def test_trend_orders_by_date_keeps_empty_releases_and_computes_deltas(self):
         report = build_trend(iter(self.mrs), iter(self.releases), scope=ScopeParams(coverage="all"))
+        self.assertEqual(report["meta"]["scope"]["coverage"], "merged")
         points = report["points"]
         self.assertEqual([point["release_tag"] for point in points], ["alpha", "z-empty", "second", "third", "unreleased"])
         self.assertEqual([point["churn_lines"] for point in points], [5, 0, 10, 20, 1])
@@ -170,6 +171,29 @@ class TrendTests(unittest.TestCase):
         self.assertEqual(points[3]["shares"], {"ai_agent": 0.0, "human": 50.0, "unknown": 50.0})
         self.assertIsNone(points[-1]["released_at"])
         self.assertEqual(json.loads(json.dumps(report, allow_nan=False)), report)
+
+    def test_trend_uses_merged_coverage_and_preserves_filters(self):
+        mrs = [
+            *self.mrs,
+            NormalizedMR(1, 9, "closed", 90, 0, "ai_agent"),
+            NormalizedMR(2, 1, "merged", 90, 0, "human", "alpha", merged_at=START),
+        ]
+        scope = ScopeParams(
+            coverage="all", release_tags=("alpha", "unreleased"), project_ids=(1,), merged_to=END
+        )
+        report = build_trend(mrs, self.releases, scope=scope)
+        self.assertEqual(report, build_trend(mrs, self.releases, scope=replace(scope, coverage="merged")))
+        effective = report["meta"]["scope"]
+        self.assertEqual(effective["coverage"], "merged")
+        self.assertEqual(effective["project_ids"], [1])
+        self.assertEqual(effective["release_tags"], ["alpha", "unreleased"])
+        self.assertEqual(effective["merged_to"], END.isoformat())
+        self.assertEqual(
+            [(point["release_tag"], point["churn_lines"]) for point in report["points"]],
+            [("alpha", 5), ("unreleased", 1)],
+        )
+        unreleased = build_trend(mrs, self.releases, scope=ScopeParams(coverage="all"))["points"][-1]
+        self.assertEqual((unreleased["mr_count"], unreleased["churn_lines"]), (1, 1))
 
     def test_trend_period_retains_catalog_dates_and_ties_sort_by_tag(self):
         releases = [*self.releases, NormalizedRelease("a-empty", END.astimezone(timezone(timedelta(hours=3))))]
