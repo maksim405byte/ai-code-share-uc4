@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      const systemDark = matchMedia('(prefers-color-scheme: dark)').matches
+      let theme = systemDark ? 'dark' : 'light'
+      try {
+        theme = localStorage.getItem('report-theme') || theme
+      } catch {
+        // Хранилище может быть отключено в браузере.
+      }
+      document.documentElement.dataset.theme = theme
+    </script>
+    <title>Доля AI-кода · shop</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
