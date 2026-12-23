@@ -90,7 +90,7 @@ def test_threads_are_counted_once_and_ambiguity_is_visible():
     opened = DiscussionNote(False, True, False)
     self_resolved = DiscussionNote(False, True, True, 5)
     other_resolved = DiscussionNote(False, True, True, 8)
-    missing_resolver = DiscussionNote(False, True, True, 0)
+    missing_resolver = DiscussionNote(False, True, True)
     system = DiscussionNote(True, True, False)
     unresolvable = DiscussionNote(False, False, False)
     notes_by_thread = {
@@ -119,12 +119,12 @@ def test_threads_are_counted_once_and_ambiguity_is_visible():
 
 def test_unknown_author_is_not_a_known_actor_or_self_resolver():
     mrs = [
-        EffectivenessMR(1, 1, "opened", START, 0, "ai_agent", "QA"),
+        EffectivenessMR(1, 1, "opened", START, None, "ai_agent", "QA"),
         EffectivenessMR(1, 2, "closed", START, 5, "unclassified", "QA"),
         EffectivenessMR(1, 3, "merged", START, 6, "human", "QA"),
     ]
     discussions = [
-        DiscussionThread(mrs[0].key, "same_placeholder", (DiscussionNote(False, True, True, 0),)),
+        DiscussionThread(mrs[0].key, "unknown_resolver", (DiscussionNote(False, True, True),)),
         DiscussionThread(mrs[0].key, "known_resolver", (DiscussionNote(False, True, True, 5),)),
         DiscussionThread(mrs[1].key, "known_author", (DiscussionNote(False, True, True, 5),)),
     ]
@@ -141,9 +141,18 @@ def test_unknown_author_is_not_a_known_actor_or_self_resolver():
         group_by="author",
     )
     assert [(group["key"], group["mr_count"]) for group in only_missing["groups"]] == [(None, 1)]
-    assert compute_effectiveness(
-        mrs, scope=EffectivenessScope(author_ids=(0,))
-    )["totals"]["mr_count"] == 1
+
+
+def test_core_treats_zero_as_an_opaque_identifier():
+    mr = EffectivenessMR(1, 1, "opened", START, author_id=0, actor_type="ai_agent")
+    thread = DiscussionThread(mr.key, "one", (DiscussionNote(False, True, True, 0),))
+    report = compute_effectiveness(
+        [mr], discussions=[thread], scope=EffectivenessScope(author_ids=(0,)), group_by="author",
+    )
+    assert mr.actor_category == "ai_agent"
+    assert report["groups"][0]["key"] == 0
+    assert report["totals"]["metrics"]["E5"]["value"] == 1
+    assert not EffectivenessScope(author_ids=(None,)).matches(mr)
 
 
 def test_pipeline_denominators_only_include_executed_checks():

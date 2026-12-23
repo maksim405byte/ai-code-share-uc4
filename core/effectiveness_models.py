@@ -27,8 +27,6 @@ class EffectivenessMR:
         if self.state not in ("opened", "closed", "merged"):
             raise ValueError(f"Unknown MR state: {self.state!r}")
         object.__setattr__(self, "created_at", _as_utc(self.created_at, "created_at"))
-        if self.author_id == 0:
-            object.__setattr__(self, "author_id", None)
         if self.release_tag is not None:
             if self.release_tag.strip().lower() in ("", UNRELEASED, "all"):
                 raise ValueError("release_tag must be None or a non-blank, non-reserved tag")
@@ -56,10 +54,6 @@ class DiscussionNote:
     resolvable: bool
     resolved: bool
     resolved_by: int | None = None
-
-    def __post_init__(self) -> None:
-        if self.resolved_by == 0:
-            object.__setattr__(self, "resolved_by", None)
 
 
 @dataclass(frozen=True)
@@ -101,9 +95,6 @@ class EffectivenessScope:
         if self.created_from is not None and self.created_to is not None:
             if self.created_from > self.created_to:
                 raise ValueError("created_from must be at or before created_to")
-        if self.author_ids is not None and 0 in self.author_ids:
-            author_ids = tuple(None if author_id == 0 else author_id for author_id in self.author_ids)
-            object.__setattr__(self, "author_ids", author_ids)
         if self.actor_types is not None and any(
             category not in ACTOR_CATEGORIES for category in self.actor_types
         ):

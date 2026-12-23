@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FR-4 / UC-3 effectiveness (draft 0.2.0)",
+  "description": "Raw effectiveness, scoring and agent comparison outputs. Metric values are fractions. Scores and contributions are points out of 100.",
+  "oneOf": [
+    { "$ref": "#/$defs/effectiveness_report" },
+    { "$ref": "#/$defs/score_result" },
+    { "$ref": "#/$defs/agent_comparison" }
+  ],
+  "$defs": {
+    "metric_name": { "enum": ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"] },
+    "count": { "type": "integer", "minimum": 0 },
+    "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "nullable_ratio": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "nullable_points": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "metric_fields": {
+      "type": "object",
+      "required": ["value", "numerator", "denominator", "coverage"],
+      "properties": {
+        "value": { "$ref": "#/$defs/nullable_ratio" },
+        "numerator": { "$ref": "#/$defs/count" },
+        "denominator": { "$ref": "#/$defs/count" },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "coverage_keys": {
+      "properties": {
+        "E1": { "properties": { "coverage": { "$ref": "#/$defs/mr_state_counts", "maxProperties": 3 } } },
+        "E2": {
+          "properties": {
+            "coverage": {
+              "$ref": "#/$defs/mr_state_counts",
+              "required": ["released"],
+              "maxProperties": 4
+            }
+          }
+        },
+        "E3": { "properties": { "coverage": { "$ref": "#/$defs/mr_state_counts", "maxProperties": 3 } } },
+        "E4": {
+          "properties": {
+            "coverage": { "required": ["excluded", "resolved", "unresolved"], "maxProperties": 3 }
+          }
+        },
+        "E5": {
+          "properties": {
+            "coverage": { "required": ["self", "other", "unknown"], "maxProperties": 3 }
+          }
+        },
+        "E6": { "properties": { "coverage": { "$ref": "#/$defs/check_counts" } } },
+        "E7": { "properties": { "coverage": { "$ref": "#/$defs/check_counts" } } },
+        "E8": { "properties": { "coverage": { "$ref": "#/$defs/check_counts" } } }
+      }
+    },
+    "mr_state_counts": { "required": ["opened", "closed", "merged"] },
+    "check_counts": {
+      "required": ["success", "failed", "missing", "not_configured"],
+      "maxProperties": 4
+    },
+    "metric_result": {
+      "$ref": "#/$defs/metric_fields",
+      "unevaluatedProperties": false
+    },
+    "metric_set": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/metric_name" },
+      "required": ["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"]
+    },
+    "raw_metrics": {
+      "allOf": [{ "$ref": "#/$defs/metric_set" }, { "$ref": "#/$defs/coverage_keys" }],
+      "additionalProperties": { "$ref": "#/$defs/metric_result" }
+    },
+    "totals_fields": {
+      "type": "object",
+      "required": ["mr_count", "metrics"],
+      "properties": {
+        "mr_count": { "$ref": "#/$defs/count" },
+        "metrics": { "$ref": "#/$defs/raw_metrics" }
+      }
+    },
+    "effectiveness_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group_by", "totals", "groups"],
+      "properties": {
+        "group_by": { "enum": ["author", "actor_type", "role", "project", null] },
+        "totals": { "$ref": "#/$defs/totals_fields", "unevaluatedProperties": false },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/totals_fields",
+            "required": ["key"],
+            "properties": { "key": { "type": ["integer", "string", "null"] } },
+            "unevaluatedProperties": false
+          }
+        }
+      }
+    },
+    "insufficiency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "actual", "required"],
+      "properties": {
+        "code": { "enum": ["min_denominator", "missing_value", "no_covered_observations", "min_coverage"] },
+        "actual": { "type": ["number", "null"], "minimum": 0 },
+        "required": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "scored_metric": {
+      "$ref": "#/$defs/metric_fields",
+      "unevaluatedProperties": false,
+      "required": [
+        "weight", "normalized_value", "contribution", "coverage_ratio",
+        "min_denominator", "min_coverage", "reasons"
+      ],
+      "properties": {
+        "weight": { "type": "number", "minimum": 0 },
+        "normalized_value": { "$ref": "#/$defs/nullable_ratio" },
+        "contribution": { "$ref": "#/$defs/nullable_points" },
+        "coverage_ratio": { "$ref": "#/$defs/nullable_ratio" },
+        "min_denominator": { "$ref": "#/$defs/count" },
+        "min_coverage": { "$ref": "#/$defs/ratio" },
+        "reasons": { "type": "array", "items": { "$ref": "#/$defs/insufficiency" } }
+      }
+    },
+    "scored_metrics": {
+      "allOf": [{ "$ref": "#/$defs/metric_set" }, { "$ref": "#/$defs/coverage_keys" }],
+      "additionalProperties": { "$ref": "#/$defs/scored_metric" }
+    },
+    "score_fields": {
+      "type": "object",
+      "required": ["score", "profile", "mr_count", "metrics"],
+      "properties": {
+        "score": { "$ref": "#/$defs/nullable_points" },
+        "profile": { "type": ["string", "null"], "minLength": 1 },
+        "mr_count": { "$ref": "#/$defs/count" },
+        "metrics": { "$ref": "#/$defs/scored_metrics" }
+      }
+    },
+    "score_result": {
+      "$ref": "#/$defs/score_fields",
+      "unevaluatedProperties": false
+    },
+    "agent_score": {
+      "$ref": "#/$defs/score_fields",
+      "required": ["agent_id"],
+      "properties": { "agent_id": { "type": "integer" } },
+      "unevaluatedProperties": false
+    },
+    "agent_comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "humans", "other_agents", "peers"],
+      "properties": {
+        "agent": { "$ref": "#/$defs/agent_score" },
+        "humans": { "$ref": "#/$defs/score_result" },
+        "other_agents": { "$ref": "#/$defs/score_result" },
+        "peers": { "type": "array", "items": { "$ref": "#/$defs/agent_score" } }
+      }
+    },
+    "threshold_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_denominator": { "$ref": "#/$defs/count", "default": 1 },
+        "min_coverage": { "$ref": "#/$defs/ratio", "default": 0 }
+      }
+    },
+    "profile_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["weights"],
+      "properties": {
+        "name": { "type": ["string", "null"], "pattern": "\\S" },
+        "weights": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/metric_name" },
+          "additionalProperties": { "type": "number", "minimum": 0 },
+          "not": { "additionalProperties": { "const": 0 } }
+        },
+        "thresholds": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/metric_name" },
+          "additionalProperties": { "$ref": "#/$defs/threshold_config" }
+        }
+      }
+    }
+  }
+}

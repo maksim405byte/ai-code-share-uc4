@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
@@ -19,6 +19,7 @@ from .models import MRKey
 
 EffectivenessGroupBy = Literal["author", "actor_type", "role", "project"]
 EffectivenessMetric = Literal["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8"]
+EFFECTIVENESS_METRICS: tuple[EffectivenessMetric, ...] = ("E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8")
 GroupKey = int | str | None
 ThreadOutcome = Literal["excluded", "unresolved", "self", "other", "unknown"]
 _CHECK_METRICS: tuple[tuple[str, EffectivenessMetric], ...] = (
@@ -117,17 +118,14 @@ class _Counts:
         return {"mr_count": mr_count, "metrics": metrics}
 
 
-def compute_effectiveness(
+def _observations(
     records: Iterable[EffectivenessMR],
     *,
-    discussions: Iterable[DiscussionThread] = (),
-    pipelines: Iterable[PipelineResult] = (),
-    scope: EffectivenessScope = EffectivenessScope(),
-    group_by: EffectivenessGroupBy | None = None,
-) -> EffectivenessReport:
-    """Return all eight metrics for the selected MRs and optional groups."""
-    if group_by is not None and group_by not in _GROUP_KEYS:
-        raise ValueError(f"Unknown grouping: {group_by!r}")
+    discussions: Iterable[DiscussionThread],
+    pipelines: Iterable[PipelineResult],
+    scope: EffectivenessScope,
+) -> Iterator[tuple[EffectivenessMR, Counter[ThreadOutcome], PipelineResult]]:
+    """Validate a snapshot and yield the observations used by each selected MR."""
     mrs: dict[MRKey, EffectivenessMR] = {}
     for mr in records:
         if mr.key in mrs:
@@ -151,9 +149,6 @@ def compute_effectiveness(
             raise ValueError(f"Duplicate pipeline result for MR {pipeline.mr_key!r}")
         pipelines_by_mr[pipeline.mr_key] = pipeline
 
-    totals = _Counts()
-    groups: defaultdict[GroupKey, _Counts] = defaultdict(_Counts)
-    group_key = _GROUP_KEYS.get(group_by) if group_by is not None else None
     for key, mr in mrs.items():
         if not scope.matches(mr):
             continue
@@ -163,6 +158,26 @@ def compute_effectiveness(
         result = pipelines_by_mr.get(key)
         if result is None:
             result = PipelineResult(key)
+        yield mr, outcomes, result
+
+
+def compute_effectiveness(
+    records: Iterable[EffectivenessMR],
+    *,
+    discussions: Iterable[DiscussionThread] = (),
+    pipelines: Iterable[PipelineResult] = (),
+    scope: EffectivenessScope = EffectivenessScope(),
+    group_by: EffectivenessGroupBy | None = None,
+) -> EffectivenessReport:
+    """Return all eight metrics for the selected MRs and optional groups."""
+    if group_by is not None and group_by not in _GROUP_KEYS:
+        raise ValueError(f"Unknown grouping: {group_by!r}")
+    totals = _Counts()
+    groups: defaultdict[GroupKey, _Counts] = defaultdict(_Counts)
+    group_key = _GROUP_KEYS.get(group_by) if group_by is not None else None
+    for mr, outcomes, result in _observations(
+        records, discussions=discussions, pipelines=pipelines, scope=scope,
+    ):
         totals.add(mr, outcomes, result)
         if group_key is not None:
             groups[group_key(mr)].add(mr, outcomes, result)
