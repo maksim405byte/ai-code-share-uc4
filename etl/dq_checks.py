@@ -216,11 +216,13 @@ def note_id_unique(data: Dataset) -> list[str]:
 
 def note_author_exists(data: Dataset) -> list[str]:
     known = {u.id for u in data.users}
-    return [
-        f"discussion {d.id} note {note.id}: author.id={note.author.id}"
-        for d, note in _notes(data)
-        if note.author.id not in known
-    ]
+    violations = []
+    for d, note in _notes(data):
+        if note.author.id is None:
+            violations.append(f"discussion {d.id} note {note.id}: автор не указан")
+        elif note.author.id not in known:
+            violations.append(f"discussion {d.id} note {note.id}: author.id={note.author.id}")
+    return violations
 
 
 def resolved_by_exists(data: Dataset) -> list[str]:
@@ -228,7 +230,9 @@ def resolved_by_exists(data: Dataset) -> list[str]:
     return [
         f"discussion {d.id} note {note.id}: resolved_by.id={note.resolved_by.id}"
         for d, note in _notes(data)
-        if note.resolved_by is not None and note.resolved_by.id not in known
+        if note.resolved_by is not None
+        and note.resolved_by.id is not None
+        and note.resolved_by.id not in known
     ]
 
 
@@ -241,14 +245,17 @@ def resolved_by_consistency(data: Dataset) -> list[str]:
     violations: list[str] = []
     for d, note in _notes(data):
         prefix = f"discussion {d.id} note {note.id}"
-        if note.resolved and note.resolved_by is None:
+        resolved_by_id = note.resolved_by.id if note.resolved_by is not None else None
+        if note.resolved_by is not None and resolved_by_id is None:
+            violations.append(f"{prefix}: resolved_by без id")
+        if note.resolved and resolved_by_id is None:
             violations.append(f"{prefix}: resolved=true, resolved_by=null")
-        if not note.resolved and note.resolved_by is not None:
-            violations.append(f"{prefix}: resolved=false, resolved_by={note.resolved_by.id}")
-        if not note.resolvable and (note.resolved or note.resolved_by is not None):
+        if not note.resolved and resolved_by_id is not None:
+            violations.append(f"{prefix}: resolved=false, resolved_by={resolved_by_id}")
+        if not note.resolvable and (note.resolved or resolved_by_id is not None):
             violations.append(
                 f"{prefix}: resolvable=false, resolved={str(note.resolved).lower()}"
-                f", resolved_by={'null' if note.resolved_by is None else note.resolved_by.id}"
+                f", resolved_by={'null' if resolved_by_id is None else resolved_by_id}"
             )
         if note.system and note.resolvable:
             violations.append(f"{prefix}: system=true и resolvable=true")
@@ -261,7 +268,11 @@ def thread_resolver_ambiguous(data: Dataset) -> list[str]:
         resolvers = {
             note.resolved_by.id
             for note in d.notes
-            if note.resolvable and not note.system and note.resolved and note.resolved_by is not None
+            if note.resolvable
+            and not note.system
+            and note.resolved
+            and note.resolved_by is not None
+            and note.resolved_by.id is not None
         }
         if len(resolvers) > 1:
             violations.append(f"discussion {d.id}: несколько авторов разрешения {sorted(resolvers)}")
@@ -357,7 +368,8 @@ def _result(
 def _thread_counts(data: Dataset) -> dict:
     """Наблюдения по тредам и проверкам FR-4 (не влияют на статус DQ)."""
     author_by_iid = {m.iid: m.author_id for m in data.merge_requests}
-    known_users = {u.id for u in data.users}
+    # Служебный actor_id = 0 не считается подтверждённым автором.
+    known_users = {u.id for u in data.users if u.id != UNKNOWN_AUTHOR_ID}
     eligible = resolved = self_resolved = unknown_resolver = ambiguous_resolver = 0
     for d in data.discussions:
         usable = [n for n in d.notes if n.resolvable and not n.system]
@@ -367,10 +379,17 @@ def _thread_counts(data: Dataset) -> dict:
         if not all(n.resolved for n in usable):
             continue
         resolved += 1
-        resolvers = {n.resolved_by.id for n in usable if n.resolved_by is not None}
+        resolvers = {
+            n.resolved_by.id
+            for n in usable
+            if n.resolved_by is not None and n.resolved_by.id is not None
+        }
+        missing_resolver = any(
+            n.resolved_by is None or n.resolved_by.id is None for n in usable
+        )
         if len(resolvers) > 1:
             ambiguous_resolver += 1
-        elif any(n.resolved_by is None for n in usable) or not resolvers <= known_users:
+        elif missing_resolver or not resolvers <= known_users:
             unknown_resolver += 1
         elif resolvers and author_by_iid.get(d.mr_iid) in resolvers:
             self_resolved += 1

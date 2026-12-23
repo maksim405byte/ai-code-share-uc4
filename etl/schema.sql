@@ -10,7 +10,12 @@ CREATE TABLE IF NOT EXISTS actors (
     role                 TEXT,
     classification_basis TEXT NOT NULL,          -- почему выбран actor_type
     source_actor_type    TEXT,                   -- исходное значение users.actor_type
-    is_manual            INTEGER NOT NULL DEFAULT 0 CHECK (is_manual IN (0, 1))
+    is_manual            INTEGER NOT NULL DEFAULT 0 CHECK (is_manual IN (0, 1)),
+    -- 1 — актор есть в текущем срезе (users или служебный unknown-author).
+    -- 0 — строка сохранена только ради ручной переклассификации и в метриках
+    -- не участвует: иначе один и тот же срез давал бы разный результат
+    -- в новой и ранее использованной БД.
+    in_source            INTEGER NOT NULL DEFAULT 1 CHECK (in_source IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS projects (
@@ -221,7 +226,11 @@ JOIN projects AS p ON p.project_id = m.project_id;
 --                   unknown_resolver (нет resolved_by_id или его нет в actors)
 --                   и ambiguous_resolver (разные авторы разрешения).
 --   is_self_resolved = 1 только при подтверждённом разрешении автором MR
---                   (resolved_by_id = mr_author_id и автор есть в actors).
+--                   (resolved_by_id = mr_author_id, оба — настоящие акторы из
+--                   текущего среза, а не служебный actor_id = 0).
+-- Автор разрешения подтверждён, только если актор есть в текущем срезе
+-- (in_source = 1) и не является служебным actor_id = 0. Иначе одинаковый
+-- датасет в новой и ранее использованной БД давал бы разное покрытие E5.
 CREATE VIEW v_thread_facts AS
 WITH note_agg AS (
     SELECT n.discussion_id,
@@ -327,7 +336,10 @@ SELECT r.discussion_id,
                       ELSE 'unknown_resolver' END
             WHEN ru.actor_id IS NULL THEN 'unknown_resolver'
             ELSE 'resolved' END                          AS resolver_state,
-       CASE WHEN r.resolved = 1 AND ru.actor_id IS NOT NULL
+       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
+                 AND r.unambiguous_resolver_id <> 0
+                 AND r.mr_author_id <> 0
+                 AND ru.actor_id IS NOT NULL
                  AND r.unambiguous_resolver_id = r.mr_author_id
             THEN 1 ELSE 0 END                            AS is_self_resolved,
        CASE WHEN r.resolved = 1 AND ru.actor_id IS NOT NULL
@@ -341,7 +353,9 @@ SELECT r.discussion_id,
                  AND r.distinct_resolver_ids > 1
             THEN 1 ELSE 0 END                            AS is_ambiguous_resolver
 FROM resolved AS r
-LEFT JOIN actors AS ru ON ru.actor_id = r.unambiguous_resolver_id;
+LEFT JOIN actors AS ru ON ru.actor_id = r.unambiguous_resolver_id
+                      AND ru.actor_id <> 0
+                      AND ru.in_source = 1;
 
 -- Одна строка = MR: последний запуск проверок или статус missing, если
 -- pipeline у MR нет. История всех запусков остаётся в pipeline_results.

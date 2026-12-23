@@ -61,10 +61,21 @@ def _author_id(mr: MergeRequest, known: set[int]) -> int:
     return mr.author_id if mr.author_id in known else UNKNOWN_AUTHOR_ID
 
 
+def _note_author_id(note: Any) -> int:
+    """Пустой author у комментария сохраняется как служебный unknown (actor_id = 0)."""
+    return note.author.id if note.author.id is not None else UNKNOWN_AUTHOR_ID
+
+
 def _actor_ids(data: Dataset) -> set[int]:
     """id акторов, которые должны быть в БД после загрузки файла."""
     ids = {u.id for u in data.users}
-    if any(_author_id(m, ids) == UNKNOWN_AUTHOR_ID for m in data.merge_requests):
+    needs_unknown = any(_author_id(m, ids) == UNKNOWN_AUTHOR_ID for m in data.merge_requests)
+    needs_unknown = needs_unknown or any(
+        _note_author_id(note) == UNKNOWN_AUTHOR_ID
+        for discussion in data.discussions
+        for note in discussion.notes
+    )
+    if needs_unknown:
         ids.add(UNKNOWN_AUTHOR_ID)
     return ids
 
@@ -106,6 +117,7 @@ def _load_actors(conn: sqlite3.Connection, data: Dataset, sha: str) -> int:
                 "classification_basis": basis,
                 "source_actor_type": _source_value(user.actor_type),
                 "is_manual": is_manual,
+                "in_source": 1,
             },
         )
     if UNKNOWN_AUTHOR_ID in _actor_ids(data):
@@ -122,9 +134,117 @@ def _load_actors(conn: sqlite3.Connection, data: Dataset, sha: str) -> int:
                 "classification_basis": "default:missing_author",
                 "source_actor_type": None,
                 "is_manual": 0,
+                "in_source": 1,
             },
         )
     return changed
+
+
+def _is_service_actor(row: sqlite3.Row) -> bool:
+    return (
+        row["actor_id"] == UNKNOWN_AUTHOR_ID
+        and row["username"] == UNKNOWN_AUTHOR_USERNAME
+        and row["actor_type"] == "unknown"
+        and row["is_manual"] == 0
+    )
+
+
+def _migrate_reserved_actors(
+    conn: sqlite3.Connection, data: Dataset
+) -> tuple[int, list[str]]:
+    """Освободить зарезервированные actor_id=0 и username unknown-author.
+
+    До контракта 1.1.0 эти значения могли принадлежать настоящим пользователям.
+    Переносим такого пользователя на свободный actor_id и/или переименовываем,
+    сохраняя ручную классификацию и журнал изменений.
+    """
+    rows = conn.execute("SELECT * FROM actors ORDER BY actor_id").fetchall()
+    conflicts = [
+        row
+        for row in rows
+        if (
+            row["actor_id"] == UNKNOWN_AUTHOR_ID
+            or row["username"] == UNKNOWN_AUTHOR_USERNAME
+        )
+        and not _is_service_actor(row)
+    ]
+    if not conflicts:
+        return 0, []
+
+    used_ids = (
+        {row["actor_id"] for row in rows} | {u.id for u in data.users} | {UNKNOWN_AUTHOR_ID}
+    )
+    used_usernames = {row["username"] for row in rows}
+    source_user_ids = {u.id for u in data.users}
+    next_id = max(used_ids) + 1
+    changed = 0
+    warnings: list[str] = []
+    for row in conflicts:
+        old_id = row["actor_id"]
+        if row["is_manual"] == 0 and old_id not in source_user_ids:
+            # Не ручное решение и не пользователь текущего среза: просто убираем
+            # старую строку, чтобы служебный актор занял actor_id = 0.
+            conn.execute("DELETE FROM actors WHERE actor_id = ?", (old_id,))
+            changed += 1
+            warnings.append(
+                f"Удалён устаревший пользователь {row['username']!r} с actor_id={old_id}:"
+                " значение зарезервировано за служебным актором"
+            )
+            continue
+        new_id = old_id
+        new_username = row["username"]
+        if old_id == UNKNOWN_AUTHOR_ID:
+            while next_id in used_ids:
+                next_id += 1
+            new_id = next_id
+            used_ids.add(new_id)
+            next_id += 1
+        if new_username == UNKNOWN_AUTHOR_USERNAME:
+            candidate = f"{UNKNOWN_AUTHOR_USERNAME}#{new_id}"
+            suffix = 1
+            while candidate in used_usernames:
+                suffix += 1
+                candidate = f"{UNKNOWN_AUTHOR_USERNAME}#{new_id}-{suffix}"
+            new_username = candidate
+            used_usernames.add(new_username)
+        if new_id != old_id:
+            conn.execute(
+                "UPDATE merge_requests SET author_id = ? WHERE author_id = ?",
+                (new_id, old_id),
+            )
+            conn.execute(
+                "UPDATE actor_classification_log SET actor_id = ? WHERE actor_id = ?",
+                (new_id, old_id),
+            )
+        conn.execute(
+            "UPDATE actors SET actor_id = ?, username = ?, in_source = 0 WHERE actor_id = ?",
+            (new_id, new_username, old_id),
+        )
+        changed += 1
+        if new_id != old_id:
+            warnings.append(
+                f"Пользователь {row['username']!r} с зарезервированным actor_id=0"
+                f" перенесён в actor_id={new_id}; классификация сохранена"
+            )
+        if new_username != row["username"]:
+            warnings.append(
+                f"Пользователь actor_id={new_id} переименован из {row['username']!r}"
+                f" в {new_username!r}: имя {UNKNOWN_AUTHOR_USERNAME!r} зарезервировано"
+            )
+    return changed, warnings
+
+
+def _sync_actor_presence(conn: sqlite3.Connection, data: Dataset) -> int:
+    """Отметить in_source = 0 у акторов, сохранённых только ради ручной классификации."""
+    ids = _actor_ids(data)
+    if not ids:
+        return conn.execute("UPDATE actors SET in_source = 0 WHERE in_source = 1").rowcount
+    placeholders = ", ".join("?" for _ in ids)
+    return conn.execute(
+        f"UPDATE actors SET in_source = 0"
+        f" WHERE in_source = 1 AND actor_id NOT IN ({placeholders})",
+        tuple(ids),
+    ).rowcount
 
 
 def _load_projects(conn: sqlite3.Connection, data: Dataset) -> int:
@@ -284,7 +404,7 @@ def _load_discussion_notes(conn: sqlite3.Connection, data: Dataset) -> int:
                     "note_id": note.id,
                     "discussion_id": d.id,
                     "mr_id": mr_id_by_iid[d.mr_iid],
-                    "author_id": note.author.id,
+                    "author_id": _note_author_id(note),
                     "author_username": note.author.username,
                     "body": note.body,
                     "created_at": db.utc_iso(note.created_at),
@@ -355,8 +475,15 @@ def _delete_missing(conn: sqlite3.Connection, data: Dataset) -> Counter:
     references = (
         ("releases", "tag", {r.tag for r in data.releases}, ""),
         ("projects", "project_id", {p.id for p in data.projects}, ""),
-        # актор с ручным решением остаётся, чтобы решение не потерялось
-        ("actors", "actor_id", _actor_ids(data), " WHERE is_manual = 0"),
+        # актор с ручным решением остаётся, чтобы решение не потерялось;
+        # служебный актор удаляется всегда, когда не нужен
+        (
+            "actors",
+            "actor_id",
+            _actor_ids(data),
+            " WHERE is_manual = 0"
+            f" OR (actor_id = {UNKNOWN_AUTHOR_ID} AND username = '{UNKNOWN_AUTHOR_USERNAME}')",
+        ),
     )
     for table, column, keys, condition in references:
         for (key,) in conn.execute(f"SELECT {column} FROM {table}{condition}").fetchall():
@@ -442,7 +569,10 @@ def load(
             changed = sum(removed.values())
             if reload:
                 changed += _delete_facts(conn)
+            migrated, migration_warnings = _migrate_reserved_actors(conn, data)
+            changed += migrated
             changed += _load_actors(conn, data, report["source_sha256"])
+            changed += _sync_actor_presence(conn, data)
             changed += _load_projects(conn, data)
             changed += _load_releases(conn, data)
             changed += _load_merge_requests(conn, data)
@@ -451,7 +581,11 @@ def load(
             changed += _load_discussion_notes(conn, data)
             changed += _load_pipelines(conn, data)
             _write_meta(conn, report, data_changed=changed > 0)
-            warnings = [*_warnings(conn, data, removed), *dq_checks.warning_lines(report)]
+            warnings = [
+                *migration_warnings,
+                *_warnings(conn, data, removed),
+                *dq_checks.warning_lines(report),
+            ]
         rows = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
         fr4_rows = {
             t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in FR4_TABLES

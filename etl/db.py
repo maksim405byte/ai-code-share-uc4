@@ -19,6 +19,18 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 
 def apply_schema(conn: sqlite3.Connection) -> None:
+    # Старые БД (до 1.1.0) не знают колонку actors.in_source. Добавляем её до
+    # пересоздания представлений, иначе CREATE VIEW не найдёт колонку.
+    has_actors = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'actors'"
+    ).fetchone()
+    if has_actors is not None:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(actors)")}
+        if "in_source" not in columns:
+            conn.execute(
+                "ALTER TABLE actors ADD COLUMN in_source INTEGER NOT NULL DEFAULT 1"
+                " CHECK (in_source IN (0, 1))"
+            )
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 

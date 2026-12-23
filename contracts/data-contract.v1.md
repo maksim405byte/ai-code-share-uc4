@@ -110,14 +110,14 @@
 | `individual_note` | boolean | да | `individual_note` | одиночный комментарий, а не тред |
 | `notes` | array | да | — | может быть пустым (DQ-предупреждение) |
 | `notes[].id` | integer | да | `discussion_notes.note_id` | ключ комментария, уникален глобально |
-| `notes[].author.id` | integer | да | `author_id` | без внешнего ключа: может отсутствовать в `users` |
+| `notes[].author.id` | integer | да | `author_id` | без внешнего ключа: может отсутствовать в `users`; пустой `author` или `id: null` сохраняется как служебный `actor_id = 0` (см. раздел 4) |
 | `notes[].author.username` | string \| null | нет | `author_username` | для трассировки |
 | `notes[].body` | string | да | `body` | |
 | `notes[].created_at` | datetime | да | `created_at` | приводится к UTC |
 | `notes[].system` | boolean | да | `is_system` | служебная запись |
 | `notes[].resolvable` | boolean | да | `resolvable` | замечание можно разрешить |
 | `notes[].resolved` | boolean | да | `resolved` | замечание разрешено |
-| `notes[].resolved_by` | object \| null | нет | `resolved_by_id`, `resolved_by_username` | исходный `id` сохраняется, даже если пользователя нет в `users` |
+| `notes[].resolved_by` | object \| null | нет | `resolved_by_id`, `resolved_by_username` | исходный `id` сохраняется, даже если пользователя нет в `users`; пустой объект или `id: null` даёт `resolved_by_id = NULL` (неизвестный автор разрешения) |
 
 ### 2.7. pipelines → `pipeline_results` (FR-4, новое в 1.1.0)
 
@@ -144,7 +144,7 @@
 8. **Тип автора комментария и автора разрешения не хранится в `discussion_notes`.** Он определяется по `actors` в представлении `v_thread_facts`; отсутствие пользователя в `actors` даёт `unknown`/неизвестное разрешение, а исходный `id` сохраняется.
 9. **Учитываемый тред (FR-4, E4–E5).** Тред учитывается (`eligible = 1`), если `individual_note = 0` и в нём есть хотя бы один разрешаемый несистемный комментарий (`resolvable = 1 AND is_system = 0`). Записи с `individual_note = 1` (одиночный комментарий, а не тред) в E4–E5 не входят. Остальные треды исключаются с причиной в `exclusion_reason`: `individual_note`, `no_notes`, `no_resolvable_notes`. Единица E4–E5 — тред, а не комментарий. Это правило согласовано с У2 и У5: такие записи исключаются из E4–E5.
 10. **Разрешённый тред.** Учитываемый тред считается разрешённым (`resolved = 1`), когда разрешены **все** его разрешаемые несистемные комментарии.
-11. **Автор разрешения.** Если разрешённые комментарии треда разрешены одним и тем же пользователем и он есть в `actors`, это `resolved_by_id` (`resolved_by_known = 1`). Если `resolved_by` отсутствует или его нет в `actors` — `resolver_state = 'unknown_resolver'`, `resolved_by_id = NULL`; если у разрешённых комментариев разные авторы — `resolver_state = 'ambiguous_resolver'`, `resolved_by_id = NULL`. Тред при этом не дублируется. `is_self_resolved = 1` только при подтверждённом совпадении `resolved_by_id = mr_author_id`.
+11. **Автор разрешения.** Если разрешённые комментарии треда разрешены одним и тем же пользователем и он есть в текущем срезе `actors` (`in_source = 1`, не служебный `actor_id = 0`), это `resolved_by_id` (`resolved_by_known = 1`). Если `resolved_by` отсутствует, его `id` пуст или его нет в `actors` — `resolver_state = 'unknown_resolver'`, `resolved_by_id = NULL`; если у разрешённых комментариев разные подтверждённые авторы — `resolver_state = 'ambiguous_resolver'`, `resolved_by_id = NULL`. Тред при этом не дублируется. `is_self_resolved = 1` только при подтверждённом совпадении `resolved_by_id = mr_author_id`, где оба — настоящие акторы из текущего среза. Служебный `actor_id = 0` никогда не подтверждает самостоятельное исправление, поэтому один и тот же датасет даёт одинаковое покрытие E5 в новой и ранее использованной БД.
 12. **Проверки (E6–E8).** Статус `not_configured`, `missing` и отсутствие pipeline — это отсутствие результата, а не `failed`. MR без pipeline всё равно присутствует в `v_pipeline_facts` с `has_pipeline = 0` и статусами `missing`. `runs_count > 1` означает несколько запусков; в `v_pipeline_facts` попадает последний по `run_seq`, история остаётся в `pipeline_results`.
     **TODO(У1/У2, matvey08):** не согласовано, как статусы `running`, `pending`, `skipped`, `canceled` и `unknown` преобразуются для расчётного ядра (E6–E8). ETL сохраняет их как есть и не относит ни к `success`, ни к `failed`; в `v_pipeline_facts` они попадают без изменений, пока ядро У2 не зафиксирует правило.
 13. **Неоднозначные данные не блокируют загрузку.** Несогласованные сочетания `resolved`/`resolved_by`/`resolvable`/`system`, автор комментария или разрешения вне `users`, несколько авторов разрешения фиксируются как предупреждения DQ; записи сохраняются как есть и трактуются по правилам 9–12.
@@ -161,7 +161,11 @@
 
 `unknown` является отдельной категорией и не объединяется ни с людьми, ни с агентами.
 
-Служебный актор создаётся только если в файле есть такие MR, и пропадает, когда их нет. Его нельзя переклассифицировать, `actor_id = 0` и `username = unknown-author` нельзя использовать для настоящих пользователей. Исходный `author.id` из файла в БД не хранится, он указан в предупреждении отчёта `dq_report.json`.
+Служебный актор создаётся только если в файле есть MR без известного автора или комментарий с пустым автором, и пропадает, когда их нет. Его нельзя переклассифицировать, `actor_id = 0` и `username = unknown-author` нельзя использовать для настоящих пользователей. Исходный `author.id` из файла в БД не хранится, он указан в предупреждении отчёта `dq_report.json`.
+
+**Миграция старой БД.** До контракта 1.1.0 значения `actor_id = 0` и `username = unknown-author` могли принадлежать настоящим пользователям. При загрузке такие строки не перезаписываются служебным актором: реальный пользователь переносится на свободный `actor_id` (ссылки MR и журнал обновляются) и/или переименовывается (`unknown-author#<id>`), ручная классификация и `is_manual` сохраняются, в сводке `load()` выводится предупреждение. Это работает и с `--reload`.
+
+Колонка `actors.in_source` (внутренняя): `1` — актор есть в текущем срезе, `0` — строка оставлена только ради ручной классификации. Представления считают подтверждённым автором разрешения только актор с `in_source = 1`, поэтому сохранённый ручной актор не влияет на метрики и покрытие E5.
 
 **Переклассификация** (`python -m etl.classify set|reset`) меняет только `actors` и добавляет строку в
 `actor_classification_log` (старый тип, новый тип, причина, время). MR, треды и проверки не меняются:
@@ -210,10 +214,10 @@
 | `pipeline_status_valid` | error | `status` ∈ `success`, `failed`, `canceled`, `skipped`, `running`, `pending`, `manual`, `unknown` |
 | `check_status_valid` | error | `lint_status`/`test_status`/`sast_status` (если не `null`) ∈ `success`, `failed`, `not_configured`, `missing`, `skipped`, `canceled`, `running`, `pending`, `unknown` |
 | `discussion_has_notes` | warning | у каждого треда есть комментарии |
-| `note_author_exists` | warning | автор комментария есть в `users` |
-| `resolved_by_exists` | warning | автор разрешения есть в `users` |
-| `resolved_by_consistency` | warning | `resolved=true` ⇒ есть `resolved_by`; `resolved=false` ⇒ нет `resolved_by`; `resolvable=false` ⇒ нет `resolved`/`resolved_by`; `system=true` ⇒ `resolvable=false` |
-| `thread_resolver_ambiguous` | warning | у треда не более одного автора разрешения |
+| `note_author_exists` | warning | автор комментария есть в `users` (пустой автор сохраняется как `actor_id = 0`) |
+| `resolved_by_exists` | warning | автор разрешения (если его `id` указан) есть в `users` |
+| `resolved_by_consistency` | warning | `resolved=true` ⇒ есть `resolved_by` с `id`; `resolved=false` ⇒ нет `resolved_by`; `resolvable=false` ⇒ нет `resolved`/`resolved_by`; `system=true` ⇒ `resolvable=false`; `resolved_by` без `id` — неизвестный автор разрешения |
+| `thread_resolver_ambiguous` | warning | у треда не более одного подтверждённого автора разрешения (пустые `id` не сравниваются) |
 
 Отчёт `data/dq_report.json` содержит SHA-256 источника и не содержит времени запуска, поэтому для одного файла он всегда одинаков.
 Кроме `checks`, в нём есть `records` (число записей каждого раздела) и `info`: `unknown_actors`, `merged_without_release`, `merged_changed_lines`, а для FR-4 — `eligible_threads`, `excluded_threads`, `resolved_threads`, `unresolved_threads`, `self_resolved_threads`, `unknown_resolver_threads`, `ambiguous_resolver_threads`, `pipelines`, `mrs_without_pipeline`, `mrs_with_multiple_pipelines`.
@@ -224,7 +228,8 @@
 * Upsert по ключам: `actors.actor_id`, `projects.project_id`, `releases.tag`, `merge_requests(project_id, iid)`, `mr_changes(mr_id, file_path)`, `discussions.discussion_id`, `discussion_notes.note_id`, `pipeline_results.pipeline_id`.
 * Повторный запуск с тем же файлом не меняет ни одной строки, включая `meta.loaded_at`.
 * **Файл считается полным срезом.** MR, изменения файлов, треды, комментарии, pipeline, проекты, релизы и пользователи, которых в нём нет, удаляются из БД в той же транзакции, загрузчик сообщает об этом. Поэтому `meta.source_sha256` всегда описывает фактические данные.
-* Исключение: пользователь с ручной переклассификацией остаётся в `actors`, чтобы решение не потерялось. MR у него нет, на числа он не влияет.
+* Исключение: пользователь с ручной переклассификацией остаётся в `actors` с `in_source = 0`, чтобы решение не потерялось. MR у него нет, на числа и представления он не влияет.
+* Перед загрузкой конфликтующие со служебным актором старые строки (`actor_id = 0` или `username = unknown-author`) мигрируются без потери ручной классификации (раздел 4).
 * Неполный (инкрементальный) файл загружать нельзя: всё, чего в нём нет, будет удалено.
 * `--reload` очищает `discussion_notes`, `discussions`, `pipeline_results`, `mr_changes`, `merge_requests`, `releases`, `projects` и лишних акторов, затем загружает файл заново. Журнал и ручные решения сохраняются.
 * Загружаются **все** MR. Статус, релиз и тип автора фильтрует расчётное ядро.
@@ -274,7 +279,7 @@
 | `notes_count`, `resolvable_notes_count`, `resolved_notes_count` | счётчики комментариев треда |
 | `resolved_by_id`, `resolved_by_username` | однозначный подтверждённый автор разрешения или `NULL` |
 | `resolved_by_actor_type` | тип актора разрешения из `actors` или `NULL` |
-| `resolved_by_known` | 1 — автор разрешения подтверждён в `actors` |
+| `resolved_by_known` | 1 — автор разрешения подтверждён в `actors` текущего среза (`in_source = 1`, не `actor_id = 0`) |
 | `resolver_state` | `resolved`, `unresolved`, `unknown_resolver`, `ambiguous_resolver`, `not_eligible` |
 | `is_self_resolved` | 1 — подтверждённое исправление автором MR (E5) |
 | `is_external_resolved` | 1 — подтверждённое исправление другим пользователем |
@@ -299,7 +304,7 @@ E6–E8: знаменатель — `status IN ('success', 'failed')`, числ�
 
 ### 7.3. Служебные таблицы
 
-* `meta(key, value)`: `source_file`, `source_sha256`, `contract_version`, `loaded_at`, `dq_status`, `dq_error_count`.
+* `meta(key, value)`: `source_file`, `source_sha256`, `contract_version`, `loaded_at`, `dq_status`, `dq_error_count`, `dq_warning_count`.
 * `releases`: справочник тегов и дат.
 * `actor_classification_log`: история изменений типа.
 
