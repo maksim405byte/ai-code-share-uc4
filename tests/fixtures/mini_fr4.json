@@ -1,0 +1,256 @@
+{
+  "_comment": "Мини-датасет UC-4 + FR-4 с граничными случаями (Contract 1.1.0)",
+  "users": [
+    {
+      "id": 1,
+      "username": "alice",
+      "name": "Алиса",
+      "actor_type": "human",
+      "role": "Developer"
+    },
+    {
+      "id": 2,
+      "username": "ai-back",
+      "name": "AI Backend",
+      "actor_type": "ai_agent",
+      "role": "Backend"
+    },
+    {
+      "id": 3,
+      "username": "ai-front",
+      "name": "AI Frontend",
+      "actor_type": "ai_agent",
+      "role": "Frontend"
+    },
+    {
+      "id": 4,
+      "username": "ci-bot",
+      "name": "CI Bot",
+      "actor_type": "unknown",
+      "role": null
+    }
+  ],
+  "projects": [
+    {
+      "id": 10,
+      "path": "org/backend"
+    },
+    {
+      "id": 20,
+      "path": "org/frontend"
+    }
+  ],
+  "releases": [
+    {
+      "id": 1,
+      "tag": "v1.1.0",
+      "released_at": "2026-10-01T12:00:00Z"
+    },
+    {
+      "id": 2,
+      "tag": "v1.2.0",
+      "released_at": "2026-11-01T12:00:00+03:00"
+    }
+  ],
+  "merge_requests": [
+    {
+      "id": 101,
+      "iid": 1,
+      "project_id": 10,
+      "author_id": 2,
+      "title": "feat: add cache",
+      "state": "merged",
+      "release_tag": "v1.1.0",
+      "created_at": "2026-09-20T10:00:00Z",
+      "merged_at": "2026-09-21T15:00:00Z"
+    },
+    {
+      "id": 102,
+      "iid": 2,
+      "project_id": 10,
+      "author_id": 1,
+      "title": "fix: typo",
+      "state": "merged",
+      "release_tag": null,
+      "created_at": "2026-10-05T09:00:00Z",
+      "merged_at": "2026-10-05T11:00:00Z"
+    },
+    {
+      "id": 103,
+      "iid": 3,
+      "project_id": 20,
+      "author_id": 3,
+      "title": "chore: draft ui",
+      "state": "closed",
+      "release_tag": "v1.2.0",
+      "created_at": "2026-10-10T08:00:00Z",
+      "closed_at": "2026-10-12T08:00:00Z"
+    },
+    {
+      "id": 104,
+      "iid": 4,
+      "project_id": 10,
+      "author_id": 4,
+      "title": "ci: auto bump",
+      "state": "opened",
+      "release_tag": null,
+      "created_at": "2026-10-15T12:00:00Z"
+    }
+  ],
+  "diffs": [
+    {
+      "mr_id": 101,
+      "file_path": "src/cache.py",
+      "additions": 80,
+      "deletions": 20
+    },
+    {
+      "mr_id": 101,
+      "file_path": "tests/test_cache.py",
+      "additions": 40,
+      "deletions": 0
+    },
+    {
+      "mr_id": 102,
+      "file_path": "README.md",
+      "additions": 5,
+      "deletions": 5
+    },
+    {
+      "mr_id": 103,
+      "file_path": "web/App.tsx",
+      "additions": 30,
+      "deletions": 10
+    },
+    {
+      "mr_id": 104,
+      "file_path": "deps.lock",
+      "additions": 10,
+      "deletions": 2
+    }
+  ],
+  "discussions": [
+    {
+      "id": "disc-1",
+      "mr_id": 101,
+      "resolvable": true,
+      "resolved": true,
+      "resolved_by_id": 2,
+      "resolved_at": "2026-09-21T12:00:00Z",
+      "created_at": "2026-09-20T14:00:00Z",
+      "notes": [
+        {
+          "id": "n-1",
+          "author_id": 1,
+          "body": "Обработай None в ключе",
+          "system": false,
+          "created_at": "2026-09-20T14:00:00Z"
+        },
+        {
+          "id": "n-2",
+          "author_id": 2,
+          "body": "Исправил",
+          "system": false,
+          "created_at": "2026-09-21T11:30:00Z"
+        }
+      ]
+    },
+    {
+      "id": "disc-2",
+      "mr_id": 101,
+      "resolvable": true,
+      "resolved": true,
+      "resolved_by_id": 999,
+      "resolved_at": "2026-09-21T13:00:00Z",
+      "created_at": "2026-09-20T16:00:00Z",
+      "notes": [
+        {
+          "id": "n-3",
+          "author_id": 999,
+          "body": "Внешний ревьюер",
+          "system": false,
+          "created_at": "2026-09-20T16:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "disc-3",
+      "mr_id": 101,
+      "resolvable": true,
+      "resolved": true,
+      "resolved_by_id": null,
+      "resolved_at": "2026-09-21T14:00:00Z",
+      "created_at": "2026-09-20T17:00:00Z",
+      "notes": [
+        {
+          "id": "n-4",
+          "author_id": 1,
+          "body": "Системная пометка закрытия",
+          "system": true,
+          "created_at": "2026-09-20T17:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "disc-4",
+      "mr_id": 103,
+      "resolvable": true,
+      "resolved": false,
+      "resolved_by_id": null,
+      "created_at": "2026-10-11T09:00:00Z",
+      "notes": [
+        {
+          "id": "n-5",
+          "author_id": 1,
+          "body": "Нужен контраст цветов",
+          "system": false,
+          "created_at": "2026-10-11T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "id": "disc-5",
+      "mr_id": 101,
+      "resolvable": false,
+      "resolved": false,
+      "created_at": "2026-09-20T11:00:00Z",
+      "notes": []
+    }
+  ],
+  "pipelines": [
+    {
+      "id": "pipe-1",
+      "mr_id": 101,
+      "status": "failed",
+      "lint_status": "failed",
+      "tests_status": "failed",
+      "sast_status": "success",
+      "duration_seconds": 120.5,
+      "created_at": "2026-09-20T10:10:00Z",
+      "finished_at": "2026-09-20T10:12:00Z"
+    },
+    {
+      "id": "pipe-2",
+      "mr_id": 101,
+      "status": "success",
+      "lint_status": "success",
+      "tests_status": "success",
+      "sast_status": "success",
+      "duration_seconds": 95.0,
+      "created_at": "2026-09-21T14:50:00Z",
+      "finished_at": "2026-09-21T14:52:00Z"
+    },
+    {
+      "id": "pipe-3",
+      "mr_id": 103,
+      "status": "failed",
+      "checks": {
+        "lint": "failed",
+        "tests": "success"
+      },
+      "duration_seconds": 60.0,
+      "created_at": "2026-10-10T08:10:00Z",
+      "finished_at": "2026-10-10T08:11:00Z"
+    }
+  ]
+}

@@ -1,181 +1,48 @@
-# Контракт данных UC-4 «Отчёт по доле AI-кода»
+# Контракт данных `ai-code-share-uc4` — версия `1.1.0`
 
-**Версия контракта: 1.0.0.** Владелец: участник 1 (данные и контракт).
-Источник: `data/raw/dataset_case_effectiveness_2.json` (кейс 2.3, срез на 01.05.2026), только чтение.
-Приёмник: SQLite `data/ai_share.db`, схема в `etl/schema.sql`.
+Расширяет контракт `1.0.0` (UC-4: «Отчёт по доле AI-кода») таблицами и представлениями для сценария **UC-3 / FR-4** (оценка эффективности AI-агентов E1–E8) при полной обратной совместимости с UC-4.
 
-## 1. Версионирование
+## 1. Изменения `1.0.0 → 1.1.0`
 
-Версия записывается в `meta.contract_version` и в `dq_report.json`.
+- Добавлены таблицы `discussions`, `discussion_notes`, `pipeline_results`.
+- В `pipeline_results` **снято ограничение `UNIQUE(mr_id)`**, чтобы сохранять историю повторных запусков CI. Поле `is_latest` (0/1) помечает последний запуск MR по `(COALESCE(finished_at, created_at, ''), id)`.
+- В `discussions.resolved_by_id`, `discussion_notes.author_id`, `discussion_notes.resolved_by_id` **намеренно отсутствует `FOREIGN KEY` на `users(id)`**, чтобы не терять записи с внешними/удалёнными участниками или `NULL`.
+- Добавлена таблица ручных переопределений `actor_overrides`, которая **сохраняется при `python -m etl.load --reload`**.
+- Добавлены 4 аналитических представления без дублирования строк (fan-out): `v_mr_facts`, `v_thread_facts`, `v_discussion_notes`, `v_pipeline_facts`.
+- Разделы `discussions` и `pipelines` во входном JSON **необязательны**: при их отсутствии ETL не падает, а записывает неблокирующие предупреждения DQ.
 
-| Что меняется | Какой номер растёт |
-|---|---|
-| Удаление или переименование поля, смена типа, ключа или смысла; несовместимое изменение представлений | major |
-| Новое необязательное поле, таблица, колонка или проверка без нарушения совместимости | minor |
-| Уточнение текста без изменения поведения | patch |
+## 2. Таблицы SQLite
 
-Формулы метрик сюда не входят: у них своя `metric_version`.
+| Таблица | Зерно (1 строка) | Ключ | Назначение |
+| --- | --- | --- | --- |
+| `users` | Пользователь | `id` | Актёры (`human`, `ai_agent`, `unknown`), источник метки `actor_type_source` (`explicit`, `manual_override`, `missing`). Эвристики по имени/логину запрещены. |
+| `actor_overrides` | Переопределение типа | `user_id` | Ручная переклассификация актёра с причиной и меткой времени (сохраняется при `--reload`). |
+| `projects` | Проект | `id` | Репозитории. |
+| `releases` | Релиз | `tag` | Теги релизов (`v1.1.0`…`v1.6.0`). Отсутствие тега у MR отображается как «Без релиза». |
+| `merge_requests` | Merge Request | `id` | Статус (`merged`/`opened`/`closed`), автор, релиз, временные метки UTC. |
+| `diffs` | Файл в MR | `id` | Добавленные/удалённые строки (`additions >= 0`, `deletions >= 0`). |
+| `discussions` | Тред обсуждения | `id` | Статус `resolvable`/`resolved`, `resolved_by_id` (без FK). |
+| `discussion_notes` | Комментарий в треде | `id` | Автор (без FK), `system`, тело сообщения. |
+| `pipeline_results` | Запуск CI | `id` | Статус пайплайна и проверок `lint_status`, `tests_status`, `sast_status`, флаг `is_latest`. |
+| `schema_meta` | Параметр | `key` | `contract_version = 1.1.0`, путь и SHA-256 исходного файла. |
+| `dq_reports` | Прогон DQ | `id` | Журнал блокирующих ошибок и предупреждений качества данных. |
 
-## 2. Входные данные
+## 3. Представления для У2 (`core/`)
 
-Корень файла: объект с массивами `users`, `projects`, `merge_requests`, `diffs`, `releases`.
-Разделы `discussions`, `pipelines`, `_comment` и не перечисленные ниже поля игнорируются.
-Типы проверяются строго: строка `"40"` вместо числа `40` является ошибкой.
-Даты: ISO 8601 **с часовым поясом**, при загрузке приводятся к UTC (`YYYY-MM-DDTHH:MM:SSZ`, доли секунды отбрасываются).
+- **`v_mr_facts`** — ровно 1 строка на `merge_request`. `diffs`, `discussions` и `pipeline_results (is_latest = 1)` предварительно агрегированы: `SUM(lines_changed)` гарантированно не дублируется при любом числе тредов, комментариев и запусков CI.
+- **`v_thread_facts`** — 1 строка на `discussion`. Содержит флаги `resolved_by_known`, `is_self_resolved`, `is_external_resolved`, `has_human_comment` и счётчики несистемных комментариев (`human_notes_count`, `ai_notes_count`, `unknown_notes_count`).
+- **`v_discussion_notes`** — 1 строка на `discussion_note` с контекстом MR, треда и флагами `author_in_users`, `resolved_by_in_users`.
+- **`v_pipeline_facts`** — 1 строка на запуск CI, ранжированный окном `pipeline_run_rank`. Для метрик E6–E8 (1 строка на MR) фильтруйте **`WHERE is_latest = 1`**.
 
-### users → `actors`
+## 4. Известные ограничения данных
 
-| Поле источника | Тип | Обязательно | Колонка БД | Правило |
-|---|---|---|---|---|
-| `id` | integer | да | `actor_id` | ключ |
-| `username` | string | да | `username` | уникален |
-| `name` | string \| null | нет | `name` | для отображения |
-| `actor_type` | любое | нет | `source_actor_type`, `actor_type` | см. раздел 4 |
-| `role` | string \| null | нет | `role` | роль агента или человека |
+| Ограничение | Влияние на расчёт | Принятое решение / что нужно от источника |
+| --- | --- | --- |
+| Повторные запуски CI для одного MR | Нельзя смешивать все запуски с `merge_requests` (fan-out) | `UNIQUE(mr_id)` снят; история хранится в `pipeline_results`, в `v_mr_facts` и `v_pipeline_facts (WHERE is_latest = 1)` берётся последний запуск (правило: `COALESCE(finished_at, created_at, '') DESC, id DESC`). При необходимости перехода на «успешный вместо последнего» согласовать с У2 и У5. |
+| Нет журнала смены состояний MR и тредов | Статус на произвольную прошлую дату недоступен | Требуется отдельная выгрузка `events` от источника; текущий срез хранит только последнее состояние. |
+| `resolved_by_id` может быть `NULL` или вне `users` | Для E5 нельзя подтвердить самостоятельное разрешение треда | Записи сохраняются без FK, помечаются `resolved_by_known = 0` и предупреждением `DQ_RESOLVED_BY_MISSING_OR_EXTERNAL`. |
 
-### projects → `projects`
+## 5. Коды проверок качества (DQ)
 
-| Поле источника | Тип | Обязательно | Колонка БД | Правило |
-|---|---|---|---|---|
-| `id` | integer | да | `project_id` | ключ |
-| `path` | string | да | `path` | |
-| `path_with_namespace` | string | да | `path_with_namespace` | имя проекта в отчёте |
-| `group_path` | string | да | `group_path` | срез по группе |
-| `parent_id` | integer \| null | нет | `parent_id` | ссылка на `projects.id`; в срезе всегда null |
-
-### merge_requests → `merge_requests`
-
-| Поле источника | Тип | Обязательно | Колонка БД | Правило |
-|---|---|---|---|---|
-| `id` | integer | да | `mr_id` | глобальный id, первичный ключ БД |
-| `project_id` | integer | да | `project_id` | часть бизнес-ключа |
-| `iid` | integer | да | `iid` | часть бизнес-ключа |
-| `author.id` | integer | да | `author_id` | ссылка на `users.id` |
-| `title` | string | да | `title` | |
-| `state` | `opened` \| `closed` \| `merged` | да | `state` | |
-| `target_branch` | string | да | `target_branch` | |
-| `created_at`, `updated_at` | datetime | да | одноимённые | |
-| `merged_at` | datetime \| null | у `merged` | `merged_at` | заполнен тогда и только тогда, когда `state = merged` |
-| `closed_at` | datetime \| null | нет | `closed_at` | |
-| `release_tag` | string | нет | `release_tag` | ссылка на `releases.tag`; только у `merged` |
-| `files` | string[] | да | не хранится | должен совпадать с путями в `diffs` |
-
-### diffs → `mr_changes`
-
-| Поле источника | Тип | Обязательно | Колонка БД | Правило |
-|---|---|---|---|---|
-| `mr_iid` | integer | да | `mr_id` (через `iid`) | ссылка на MR |
-| `file_path` | string | да | `file_path`, `file_ext` | ключ вместе с MR |
-| `added_lines` | integer ≥ 0 | да | `added_lines` | |
-| `removed_lines` | integer ≥ 0 | да | `removed_lines` | |
-
-### releases → `releases`
-
-| Поле источника | Тип | Обязательно | Колонка БД | Правило |
-|---|---|---|---|---|
-| `tag` | string | да | `tag` | ключ; `unreleased` и `all` запрещены (раздел 3, п. 6) |
-| `id` | integer | да | `release_id` | уникален |
-| `project_id` | integer | да | `project_id` | ссылка на `projects.id` |
-| `released_at` | datetime | да | `released_at` | |
-
-## 3. Ключи, связи и допущения
-
-1. **Ключ MR: пара `(project_id, iid)`.** В реальном GitLab `iid` уникален только внутри проекта.
-2. **`diffs` связаны с MR только по `mr_iid`.** Поэтому в этом источнике `iid` обязан быть уникален и глобально; это проверяется отдельно. Если источник станет нумеровать MR по проектам, в `diffs` нужно добавить `project_id` (изменение major).
-3. **Релиз сквозной для группы и определяется тегом.** Все теги в `releases` имеют `project_id = 101`, но встречаются в MR всех четырёх проектов. MR привязывается по `release_tag`, а не по паре «проект + тег».
-4. **Атрибуция по автору MR.** Все строки MR относятся к типу его автора.
-5. **Нет явной маркировки, значит `unknown`.** Тип по имени пользователя не угадывается.
-6. **«Без релиза»**: `state = 'merged' AND release_tag IS NULL`. Это ещё не выпущенные изменения, а не ошибка. Значения `unreleased` и `all` зарезервированы для выбора релиза в расчётном ядре, поэтому тегом релиза быть не могут (без учёта регистра и пробелов по краям).
-7. **Тип автора не хранится в MR.** Он берётся из `actors` в момент запроса.
-
-## 4. Классификация акторов
-
-| `users.actor_type` (без учёта регистра и пробелов по краям) | `actor_type` | `classification_basis` |
-|---|---|---|
-| `human`, `ai_agent`, `unknown` | то же | `users.actor_type=<значение>` |
-| поля нет, `null` или пустая строка | `unknown` | `default:missing_marking` |
-| любое другое значение | `unknown` | `default:unrecognized_value users.actor_type=<значение>` |
-| ручное решение | заданное | `manual_reclassification: <причина>` |
-
-`unknown` является отдельной категорией и не объединяется ни с людьми, ни с агентами.
-
-**Переклассификация** (`python -m etl.classify set|reset`) меняет только `actors` и добавляет строку в
-`actor_classification_log` (старый тип, новый тип, причина, время). MR не меняются.
-Ручное решение сохраняется при повторной загрузке и `--reload`, пока его не снимут командой `reset`.
-Изменение маркировки в новом файле источника тоже записывается в журнал.
-Переклассификация действует на весь период: отчёт за прошлый релиз пересчитается с новым типом.
-
-Журнал и ручные решения хранятся только в БД. Если удалить файл `ai_share.db`, они будут потеряны.
-
-## 5. Проверки качества
-
-Выполняются до записи в БД. **Любое нарушение отменяет загрузку**, БД не меняется.
-
-| Идентификатор | Что проверяется |
-|---|---|
-| `schema_valid` | поля и типы соответствуют разделу 2 |
-| `unique_reference_keys` | уникальны `users.id`, `users.username`, `projects.id`, `releases.id`, `releases.tag`, `merge_requests.id` |
-| `mr_key_unique` | уникальна пара `(project_id, iid)` |
-| `mr_iid_unique` | уникален `iid` (допущение 2) |
-| `diff_mr_exists` | каждый diff ссылается на существующий MR |
-| `mr_has_diff` | у каждого MR есть diff |
-| `diff_pair_unique` | нет дублей `(mr_iid, file_path)` |
-| `diff_lines_non_negative` | строки не отрицательные |
-| `mr_files_match_diffs` | `files` MR совпадает с путями в diff |
-| `mr_author_exists` | автор существует |
-| `project_refs_exist` | существуют проекты MR, релизов и `parent_id` |
-| `mr_release_exists` | релиз с тегом существует |
-| `release_tag_not_reserved` | тег релиза не равен `unreleased` или `all` |
-| `release_tag_only_merged` | `release_tag` только у `merged` |
-| `merged_at_matches_state` | `merged_at` заполнен только у `merged` и всегда у него |
-| `merged_not_after_release` | `merged_at` не позже `released_at` |
-
-Отчёт `data/dq_report.json` содержит SHA-256 источника и не содержит времени запуска, поэтому для одного файла он всегда одинаков.
-
-## 6. Загрузка и пересчёт
-
-* Один запуск выполняется одной транзакцией.
-* Upsert по ключам: `actors.actor_id`, `projects.project_id`, `releases.tag`, `merge_requests(project_id, iid)`, `mr_changes(mr_id, file_path)`.
-* Повторный запуск с тем же файлом не меняет ни одной строки, включая `meta.loaded_at`.
-* **Файл считается полным срезом.** MR, изменения файлов, проекты, релизы и пользователи, которых в нём нет, удаляются из БД в той же транзакции, загрузчик сообщает об этом. Поэтому `meta.source_sha256` всегда описывает фактические данные.
-* Исключение: пользователь с ручной переклассификацией остаётся в `actors`, чтобы решение не потерялось. MR у него нет, на числа он не влияет.
-* Неполный (инкрементальный) файл загружать нельзя: всё, чего в нём нет, будет удалено.
-* `--reload` очищает `mr_changes`, `merge_requests`, `releases`, `projects` и лишних акторов, затем загружает файл заново. Журнал и ручные решения сохраняются.
-* Загружаются **все** MR. Статус, релиз и тип автора фильтрует расчётное ядро.
-* Пересчёт за исторический период: загрузить нужный файл с `--reload` (или в отдельную БД через `--db`); `meta.source_sha256` показывает, по каким данным получены числа.
-
-## 7. Что получает расчётное ядро
-
-### `v_mr_lines`: одна строка на MR
-
-`mr_id`, `mr_iid`, `project_id`, `project_path`, `group_path`, `title`, `author_id`, `author_username`,
-`author_name`, `actor_type`, `role`, `state`, `release_tag`, `created_at`, `merged_at`, `files_count`,
-`added_lines`, `removed_lines`, `changed_lines`.
-
-### `v_file_changes`: одна строка на файл в MR
-
-`mr_id`, `mr_iid`, `project_id`, `project_path`, `group_path`, `author_id`, `author_username`,
-`actor_type`, `role`, `state`, `release_tag`, `merged_at`, `file_path`, `file_ext`,
-`added_lines`, `removed_lines`, `changed_lines`.
-
-`changed_lines = added_lines + removed_lines`. Суммы по двум представлениям совпадают.
-
-### Служебные таблицы
-
-* `meta(key, value)`: `source_file`, `source_sha256`, `contract_version`, `loaded_at`, `dq_status`, `dq_error_count`.
-* `releases`: справочник тегов и дат.
-* `actor_classification_log`: история изменений типа.
-
-## 8. Ограничения данных и как их снять
-
-По п. 5.1 ТЗ фиксируем, чего не хватает, и что нужно на уровне требований. Реализацию это не определяет.
-
-| Ограничение | Последствие | Как расширить данные |
-|---|---|---|
-| Нет коммитов и построчного авторства | доработки человека в MR агента не видны | передавать коммиты MR с автором и изменениями строк по каждому |
-| Нет явной маркировки соавторства | смешанный вклад целиком уходит автору MR | согласовать метку MR или пометку соавтора в коммите |
-| Нет содержимого файлов и blame | доля кода в репозитории не считается, только доля изменённых строк | передавать состояние файлов на релиз и построчный blame |
-| `diffs` без `project_id` | нужен глобально уникальный `iid` | добавить `project_id` или `mr_id` в diff |
-| Релизы оформлены на один проект | привязка только по тегу | передавать релиз или деплой по каждому проекту |
-| Есть только автор MR, нет отдельного исполнителя действия (например, `merged_by`) | инициатор и исполнитель (FR-2 п. 2) не различаются; для UC-4 нужен только автор | передавать инициатора и исполнителя отдельными полями |
-| Тип актора в источнике без основания и истории | видно лишь текущее значение маркировки | передавать, кем и когда выставлена маркировка |
+- **Блокирующие (`error`, exit code 1, запись в БД запрещена):** `DQ_DUP_USER_ID`, `DQ_DUP_PROJECT_ID`, `DQ_DUP_RELEASE_TAG`, `DQ_DUP_MR_ID`, `DQ_DUP_DISCUSSION_ID`, `DQ_DUP_NOTE_ID`, `DQ_DUP_PIPELINE_ID`, `DQ_INVALID_ACTOR_TYPE`, `DQ_INVALID_MR_STATE`, `DQ_INVALID_PIPELINE_STATUS`, `DQ_NEGATIVE_DIFF_LINES`, `DQ_ORPHAN_MR_PROJECT`, `DQ_ORPHAN_MR_AUTHOR`, `DQ_ORPHAN_DIFF_MR`, `DQ_ORPHAN_DISCUSSION_MR`, `DQ_ORPHAN_NOTE_DISCUSSION`, `DQ_ORPHAN_PIPELINE_MR`.
+- **Неблокирующие (`warning`, пишутся в `dq_reports`):** `DQ_NO_DISCUSSIONS_SECTION`, `DQ_NO_PIPELINES_SECTION`, `DQ_UNKNOWN_ACTOR_PRESENT`, `DQ_MR_MISSING_RELEASE`, `DQ_MR_RELEASE_NOT_IN_RELEASES`, `DQ_MR_MERGED_WITHOUT_MERGED_AT`, `DQ_EMPTY_DIFF_MR`, `DQ_RESOLVED_BY_MISSING_OR_EXTERNAL`, `DQ_NOTE_AUTHOR_OUTSIDE_USERS`, `DQ_AMBIGUOUS_SELF_RESOLVED_THREAD`, `DQ_MULTIPLE_PIPELINES_PER_MR`, `DQ_MISSING_CHECK_STATUSES`.

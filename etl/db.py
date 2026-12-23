@@ -1,48 +1,63 @@
-"""Подключение к SQLite, транзакции и служебные функции."""
+from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
-from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+from .config import CONTRACT_VERSION, SCHEMA_PATH
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
-    """Соединение с включёнными внешними ключами и ручным управлением транзакциями."""
-    Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, isolation_level=None)
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA journal_mode = WAL;")
     return conn
 
 
-def apply_schema(conn: sqlite3.Connection) -> None:
-    conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+def apply_schema(conn: sqlite3.Connection, schema_path: Path = SCHEMA_PATH) -> None:
+    sql = schema_path.read_text(encoding="utf-8")
+    conn.executescript(sql)
+    conn.execute("PRAGMA foreign_keys = ON;")
 
 
-@contextmanager
-def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
-    """Всё или ничего: любая ошибка, в том числе при COMMIT, откатывает изменения."""
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield conn
-        conn.execute("COMMIT")
-    except BaseException:
-        if conn.in_transaction:
-            conn.execute("ROLLBACK")
-        raise
+def reset_data_tables(conn: sqlite3.Connection) -> None:
+    """Clear snapshot data tables while preserving manual actor_overrides and audit history."""
+    conn.execute("PRAGMA foreign_keys = ON;")
+    tables_in_order = (
+        "discussion_notes",
+        "discussions",
+        "pipeline_results",
+        "diffs",
+        "merge_requests",
+        "releases",
+        "projects",
+        "users",
+    )
+    for table in tables_in_order:
+        conn.execute(f"DELETE FROM {table}")
 
 
-def read_meta(conn: sqlite3.Connection) -> dict[str, str]:
-    """Версия контракта, SHA-256 источника, время загрузки и статус проверок."""
-    return {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM meta")}
+def set_schema_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        """
+        INSERT INTO schema_meta (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET
+            value = excluded.value,
+            updated_at = excluded.updated_at
+        """,
+        (key, value, utc_now_iso()),
+    )
 
 
-def utc_iso(value: datetime) -> str:
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def utc_now() -> str:
-    return utc_iso(datetime.now(UTC))
+def get_contract_version(conn: sqlite3.Connection) -> str:
+    row = conn.execute(
+        "SELECT value FROM schema_meta WHERE key = 'contract_version'"
+    ).fetchone()
+    return row["value"] if row else CONTRACT_VERSION

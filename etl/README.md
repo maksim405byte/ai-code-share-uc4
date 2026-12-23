@@ -1,42 +1,34 @@
-# ETL (участник 1)
+# ETL (У1) — контракт данных `1.1.0`
 
-JSON из `data/raw/` превращается в SQLite `data/ai_share.db`. Подробности: `contracts/data-contract.v1.md`.
-Нужен Python 3.11+.
+Модуль У1 отвечает за загрузку read-only среза `data/raw/dataset_case_effectiveness_2.json`, валидацию через Pydantic, нормализацию дат в UTC, проверки качества данных (DQ), идемпотентную загрузку в SQLite и публикацию представлений без fan-out для У2 (`core/`).
+
+## Установка и запуск
 
 ```bash
 pip install -r requirements.txt
 
-python -m etl.load                # проверить и загрузить (повторный запуск ничего не меняет)
-python -m etl.load --reload       # полная перезагрузка для пересчёта
-python -m etl.dq_checks           # только проверки, отчёт в data/dq_report.json
+# 1. Проверить качество данных без записи в БД
+python3 -m etl.dq_checks --input data/raw/dataset_case_effectiveness_2.json
 
-python -m etl.classify set ci-runner ai_agent --reason "Подтверждено куратором"
-python -m etl.classify reset ci-runner --reason "Отмена"
-python -m etl.classify log
+# 2. Пробный прогон загрузчика (валидация + DQ, без изменений SQLite)
+python3 -m etl.load --dry-run
+
+# 3. Идемпотентная загрузка (upsert + удаление устаревших записей)
+python3 -m etl.load
+
+# 4. Полная перезагрузка таблиц снимка (ручные actor_overrides сохраняются)
+python3 -m etl.load --reload
+
+# 5. Тесты
+python3 -m unittest tests/unit/test_etl_fr4.py -v
+# или через pytest:
+pytest tests/unit/test_etl_fr4.py -v
 ```
 
-Файл считается полным срезом: записи, которых в нём нет, удаляются из БД.
+## Интеграция с У2 (`core/`)
 
-Пути меняются параметрами `--source`, `--db`, `--report` (у `classify` параметр `--db` идёт перед командой).
-
-Тесты: `pip install pytest && pytest`.
-
-## Участнику 2
-
-```python
-from etl import db
-from etl.config import DEFAULT_DB
-
-conn = db.connect(DEFAULT_DB)
-rows = conn.execute(
-    "SELECT actor_type, SUM(changed_lines) AS lines, COUNT(*) AS mr_count "
-    "FROM v_mr_lines WHERE state = 'merged' AND release_tag = ? GROUP BY actor_type",
-    ("v1.3.0",),
-).fetchall()
-meta = db.read_meta(conn)  # source_sha256, contract_version, dq_status
-```
-
-* MR и релизы считать по `v_mr_lines`, файлы и расширения по `v_file_changes`.
-* «Без релиза»: `state = 'merged' AND release_tag IS NULL`.
-* Расширение лежит в `file_ext` без точки (`py`, `tsx`).
-* Тип, по которому нет строк, в результате `GROUP BY` отсутствует: добавляйте его с нулём сами.
+- Для UC-4 (M1–M4) и E1–E3 читайте `v_mr_facts` (ровно 1 строка на MR, без fan-out).
+- Для E4 (доля неразрешённых тредов) и E5 (доля самостоятельных исправлений) читайте `v_thread_facts` (1 строка на тред). Обязательно учитывайте флаг `resolved_by_known = 1`, если нужно отделять подтверждённые случаи от `resolved_by_id IS NULL` или внешних ID вне `users`.
+- Для детального разбора замечаний читайте `v_discussion_notes`.
+- Для E6–E8 (lint/tests/sast) читайте `v_pipeline_facts WHERE is_latest = 1` (ровно 1 строка на MR с пайплайном). Если нужна история всех прогонов CI — уберите фильтр `is_latest = 1`.
+- Исходный каталог `data/raw/` никогда не изменяется.
