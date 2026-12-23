@@ -101,3 +101,19 @@ def test_cli(mini, run_load, db_path, capsys):
 
 def test_cli_without_db(tmp_path):
     assert main(["--db", str(tmp_path / "no.db"), "log"]) == 2
+
+
+def test_service_actor_cannot_be_reclassified(mini, run_load, db_path):
+    next(m for m in mini["merge_requests"] if m["iid"] == 1)["author"] = None
+    run_load(mini)
+    connection = db.connect(db_path)
+    try:
+        for call in (
+            lambda: reclassify(connection, 0, "human", "причина"),
+            lambda: reclassify(connection, "unknown-author", "ai_agent", "причина"),
+            lambda: reset_classification(connection, 0, "причина"),
+        ):
+            with pytest.raises(ValueError, match="Служебный актор"):
+                call()
+    finally:
+        connection.close()

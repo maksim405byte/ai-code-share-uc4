@@ -1,9 +1,10 @@
 {
-  "contract_version": "1.0.0",
+  "contract_version": "1.1.0",
   "source_file": "dataset_case_effectiveness_2.json",
   "source_sha256": "2402aaa78abf80ef9777224a149d6dd4fc16ae5923bf19e3675001c7869010c5",
   "status": "passed",
   "error_count": 0,
+  "warning_count": 0,
   "records": {
     "users": 10,
     "projects": 4,
@@ -22,6 +23,7 @@
     {
       "id": "schema_valid",
       "description": "Поля и типы соответствуют контракту",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -29,6 +31,7 @@
     {
       "id": "unique_reference_keys",
       "description": "Ключи справочников и id MR уникальны",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -36,6 +39,7 @@
     {
       "id": "mr_key_unique",
       "description": "Пара (project_id, iid) уникальна",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -43,6 +47,7 @@
     {
       "id": "mr_iid_unique",
       "description": "iid уникален (diffs связаны с MR только по mr_iid)",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -50,6 +55,15 @@
     {
       "id": "diff_mr_exists",
       "description": "Каждый diff ссылается на существующий MR",
+      "severity": "error",
+      "status": "passed",
+      "violation_count": 0,
+      "violations": []
+    },
+    {
+      "id": "actor_reserved_values",
+      "description": "id 0 и username unknown-author не заняты пользователями",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -57,6 +71,7 @@
     {
       "id": "mr_has_diff",
       "description": "У каждого MR есть diff",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -64,6 +79,7 @@
     {
       "id": "diff_pair_unique",
       "description": "Пары (mr_iid, file_path) без дублей",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -71,6 +87,7 @@
     {
       "id": "diff_lines_non_negative",
       "description": "Число строк не отрицательное",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -78,13 +95,15 @@
     {
       "id": "mr_files_match_diffs",
       "description": "Список files MR совпадает с путями в diff",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
     },
     {
-      "id": "mr_author_exists",
-      "description": "Автор каждого MR существует",
+      "id": "mr_author_known",
+      "description": "Автор MR указан и есть в users, иначе MR относится к «неизвестно»",
+      "severity": "warning",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -92,6 +111,7 @@
     {
       "id": "project_refs_exist",
       "description": "Ссылки на проекты существуют",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -99,6 +119,7 @@
     {
       "id": "mr_release_exists",
       "description": "Релиз каждого MR существует",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -106,6 +127,7 @@
     {
       "id": "release_tag_not_reserved",
       "description": "Тег релиза не равен unreleased или all",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -113,6 +135,7 @@
     {
       "id": "release_tag_only_merged",
       "description": "MR с release_tag имеют статус merged",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -120,6 +143,7 @@
     {
       "id": "merged_at_matches_state",
       "description": "merged_at заполнен только у merged",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []
@@ -127,6 +151,7 @@
     {
       "id": "merged_not_after_release",
       "description": "merged_at не позже released_at",
+      "severity": "error",
       "status": "passed",
       "violation_count": 0,
       "violations": []

@@ -42,6 +42,11 @@ def test_source_is_not_modified(loaded):
     assert hashlib.sha256(DEFAULT_SOURCE.read_bytes()).hexdigest() == loaded[2]
 
 
+def test_real_data_has_no_warnings_and_no_service_actor(loaded):
+    assert loaded[1]["warnings"] == []
+    assert rows(loaded, "SELECT COUNT(*) FROM actors WHERE actor_id = 0") == [(0,)]
+
+
 def test_second_load_changes_nothing(loaded):
     path = loaded[3]
     again = load(DEFAULT_SOURCE, path / "ai_share.db", path / "dq_report.json")

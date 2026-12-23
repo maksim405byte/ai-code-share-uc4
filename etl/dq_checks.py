@@ -17,12 +17,19 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from etl.classify import classify
-from etl.config import CONTRACT_VERSION, DEFAULT_DQ_REPORT, DEFAULT_SOURCE
+from etl.config import (
+    CONTRACT_VERSION,
+    DEFAULT_DQ_REPORT,
+    DEFAULT_SOURCE,
+    UNKNOWN_AUTHOR_ID,
+    UNKNOWN_AUTHOR_USERNAME,
+)
 from etl.models import Dataset, MergeRequest
 
 MAX_LISTED = 50  # в отчёт попадают первые N нарушений, violation_count содержит все
 # значения параметра «релиз» в расчётном ядре, тегом релиза быть не могут
 RESERVED_TAGS = ("unreleased", "all")
+ERROR, WARNING = "error", "warning"  # ошибка отменяет загрузку, предупреждение нет
 
 
 def _mr(mr: MergeRequest) -> str:
@@ -90,12 +97,23 @@ def mr_files_match_diffs(data: Dataset) -> list[str]:
     ]
 
 
-def mr_author_exists(data: Dataset) -> list[str]:
+def mr_author_known(data: Dataset) -> list[str]:
+    """Автор не указан или не найден: по правилу 5 ТЗ такой MR относится к «неизвестно»."""
     known = {u.id for u in data.users}
+    violations = []
+    for m in data.merge_requests:
+        if m.author_id is None:
+            violations.append(f"{_mr(m)}: автор не указан")
+        elif m.author_id not in known:
+            violations.append(f"{_mr(m)}: author.id={m.author_id} нет в users")
+    return violations
+
+
+def actor_reserved_values(data: Dataset) -> list[str]:
     return [
-        f"{_mr(m)}: author.id={m.author.id}"
-        for m in data.merge_requests
-        if m.author.id not in known
+        f"user id={u.id} username={u.username!r}: значения зарезервированы для служебного актора"
+        for u in data.users
+        if u.id == UNKNOWN_AUTHOR_ID or u.username == UNKNOWN_AUTHOR_USERNAME
     ]
 
 
@@ -162,30 +180,33 @@ def merged_not_after_release(data: Dataset) -> list[str]:
     ]
 
 
-CHECKS: list[tuple[Callable[[Dataset], list[str]], str]] = [
-    (unique_reference_keys, "Ключи справочников и id MR уникальны"),
-    (mr_key_unique, "Пара (project_id, iid) уникальна"),
-    (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)"),
-    (diff_mr_exists, "Каждый diff ссылается на существующий MR"),
-    (mr_has_diff, "У каждого MR есть diff"),
-    (diff_pair_unique, "Пары (mr_iid, file_path) без дублей"),
-    (diff_lines_non_negative, "Число строк не отрицательное"),
-    (mr_files_match_diffs, "Список files MR совпадает с путями в diff"),
-    (mr_author_exists, "Автор каждого MR существует"),
-    (project_refs_exist, "Ссылки на проекты существуют"),
-    (mr_release_exists, "Релиз каждого MR существует"),
-    (release_tag_not_reserved, "Тег релиза не равен unreleased или all"),
-    (release_tag_only_merged, "MR с release_tag имеют статус merged"),
-    (merged_at_matches_state, "merged_at заполнен только у merged"),
-    (merged_not_after_release, "merged_at не позже released_at"),
+CHECKS: list[tuple[Callable[[Dataset], list[str]], str, str]] = [
+    (unique_reference_keys, "Ключи справочников и id MR уникальны", ERROR),
+    (mr_key_unique, "Пара (project_id, iid) уникальна", ERROR),
+    (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)", ERROR),
+    (diff_mr_exists, "Каждый diff ссылается на существующий MR", ERROR),
+    (actor_reserved_values, "id 0 и username unknown-author не заняты пользователями", ERROR),
+    (mr_has_diff, "У каждого MR есть diff", ERROR),
+    (diff_pair_unique, "Пары (mr_iid, file_path) без дублей", ERROR),
+    (diff_lines_non_negative, "Число строк не отрицательное", ERROR),
+    (mr_files_match_diffs, "Список files MR совпадает с путями в diff", ERROR),
+    (mr_author_known, "Автор MR указан и есть в users, иначе MR относится к «неизвестно»", WARNING),
+    (project_refs_exist, "Ссылки на проекты существуют", ERROR),
+    (mr_release_exists, "Релиз каждого MR существует", ERROR),
+    (release_tag_not_reserved, "Тег релиза не равен unreleased или all", ERROR),
+    (release_tag_only_merged, "MR с release_tag имеют статус merged", ERROR),
+    (merged_at_matches_state, "merged_at заполнен только у merged", ERROR),
+    (merged_not_after_release, "merged_at не позже released_at", ERROR),
 ]
 
 
-def _result(check_id: str, description: str, violations: list[str]) -> dict:
+def _result(check_id: str, description: str, violations: list[str], severity: str) -> dict:
+    failed = "failed" if severity == ERROR else "warning"
     return {
         "id": check_id,
         "description": description,
-        "status": "failed" if violations else "passed",
+        "severity": severity,
+        "status": failed if violations else "passed",
         "violation_count": len(violations),
         "violations": violations[:MAX_LISTED],
     }
@@ -219,17 +240,21 @@ def check_source(raw: bytes, source_name: str) -> tuple[Dataset | None, dict]:
             for item in error.errors()
         ]
 
-    checks = [_result("schema_valid", "Поля и типы соответствуют контракту", schema_errors)]
+    checks = [_result("schema_valid", "Поля и типы соответствуют контракту", schema_errors, ERROR)]
     if data is not None:
-        checks += [_result(check.__name__, text, check(data)) for check, text in CHECKS]
+        checks += [
+            _result(check.__name__, text, check(data), severity) for check, text, severity in CHECKS
+        ]
 
-    error_count = sum(check["violation_count"] for check in checks)
+    error_count = sum(c["violation_count"] for c in checks if c["severity"] == ERROR)
+    warning_count = sum(c["violation_count"] for c in checks if c["severity"] == WARNING)
     report = {
         "contract_version": CONTRACT_VERSION,
         "source_file": source_name,
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "status": "failed" if error_count else "passed",
         "error_count": error_count,
+        "warning_count": warning_count,
     }
     if data is not None:
         report["records"] = {name: len(getattr(data, name)) for name in Dataset.model_fields}
@@ -247,10 +272,18 @@ def write_report(report: dict, path: str | Path) -> None:
 def format_failures(report: dict) -> str:
     lines = [f"Проверки качества не пройдены, нарушений: {report['error_count']}"]
     for check in report["checks"]:
-        if check["violation_count"]:
+        if check["status"] == "failed":
             lines.append(f"  {check['id']} ({check['violation_count']}): {check['description']}")
             lines.extend(f"    - {violation}" for violation in check["violations"][:5])
     return "\n".join(lines)
+
+
+def warning_lines(report: dict) -> list[str]:
+    return [
+        f"{check['description']}: {check['violation_count']}"
+        for check in report["checks"]
+        if check["status"] == "warning"
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -269,6 +302,8 @@ def main(argv: list[str] | None = None) -> int:
         print(format_failures(report), file=sys.stderr)
         return 1
     print(f"Проверки пройдены ({len(report['checks'])}), отчёт: {args.report}")
+    for line in warning_lines(report):
+        print(f"ВНИМАНИЕ: {line}")
     return 0
 
 

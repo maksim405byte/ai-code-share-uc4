@@ -20,8 +20,16 @@ from typing import Any
 
 from etl import db, dq_checks
 from etl.classify import classify, log_change
-from etl.config import CONTRACT_VERSION, DEFAULT_DB, DEFAULT_DQ_REPORT, DEFAULT_SOURCE
-from etl.models import Dataset
+from etl.config import (
+    CONTRACT_VERSION,
+    DEFAULT_DB,
+    DEFAULT_DQ_REPORT,
+    DEFAULT_SOURCE,
+    UNKNOWN_AUTHOR_ID,
+    UNKNOWN_AUTHOR_NAME,
+    UNKNOWN_AUTHOR_USERNAME,
+)
+from etl.models import Dataset, MergeRequest
 
 TABLES = ("actors", "projects", "releases", "merge_requests", "mr_changes")
 
@@ -44,6 +52,19 @@ def _upsert(conn: sqlite3.Connection, table: str, keys: tuple[str, ...], row: di
         f"WHERE {' OR '.join(f'{table}.{c} IS NOT excluded.{c}' for c in values)}"
     )
     return conn.execute(sql, row).rowcount
+
+
+def _author_id(mr: MergeRequest, known: set[int]) -> int:
+    """Автор не указан или не найден в users: MR достаётся служебному актору unknown."""
+    return mr.author_id if mr.author_id in known else UNKNOWN_AUTHOR_ID
+
+
+def _actor_ids(data: Dataset) -> set[int]:
+    """id акторов, которые должны быть в БД после загрузки файла."""
+    ids = {u.id for u in data.users}
+    if any(_author_id(m, ids) == UNKNOWN_AUTHOR_ID for m in data.merge_requests):
+        ids.add(UNKNOWN_AUTHOR_ID)
+    return ids
 
 
 def _source_value(raw: Any) -> str | None:
@@ -83,6 +104,22 @@ def _load_actors(conn: sqlite3.Connection, data: Dataset, sha: str) -> int:
                 "classification_basis": basis,
                 "source_actor_type": _source_value(user.actor_type),
                 "is_manual": is_manual,
+            },
+        )
+    if UNKNOWN_AUTHOR_ID in _actor_ids(data):
+        changed += _upsert(
+            conn,
+            "actors",
+            ("actor_id",),
+            {
+                "actor_id": UNKNOWN_AUTHOR_ID,
+                "username": UNKNOWN_AUTHOR_USERNAME,
+                "name": UNKNOWN_AUTHOR_NAME,
+                "actor_type": "unknown",
+                "role": None,
+                "classification_basis": "default:missing_author",
+                "source_actor_type": None,
+                "is_manual": 0,
             },
         )
     return changed
@@ -125,6 +162,7 @@ def _load_releases(conn: sqlite3.Connection, data: Dataset) -> int:
 
 def _load_merge_requests(conn: sqlite3.Connection, data: Dataset) -> int:
     # Загружаются все MR: статус, релиз и тип автора фильтрует расчётное ядро.
+    known = {u.id for u in data.users}
     return sum(
         _upsert(
             conn,
@@ -134,7 +172,7 @@ def _load_merge_requests(conn: sqlite3.Connection, data: Dataset) -> int:
                 "mr_id": m.id,
                 "project_id": m.project_id,
                 "iid": m.iid,
-                "author_id": m.author.id,
+                "author_id": _author_id(m, known),
                 "title": m.title,
                 "state": m.state,
                 "target_branch": m.target_branch,
@@ -196,7 +234,7 @@ def _delete_missing(conn: sqlite3.Connection, data: Dataset) -> Counter:
         ("releases", "tag", {r.tag for r in data.releases}, ""),
         ("projects", "project_id", {p.id for p in data.projects}, ""),
         # актор с ручным решением остаётся, чтобы решение не потерялось
-        ("actors", "actor_id", {u.id for u in data.users}, " WHERE is_manual = 0"),
+        ("actors", "actor_id", _actor_ids(data), " WHERE is_manual = 0"),
     )
     for table, column, keys, condition in references:
         for (key,) in conn.execute(f"SELECT {column} FROM {table}{condition}").fetchall():
@@ -220,7 +258,7 @@ def _warnings(conn: sqlite3.Connection, data: Dataset, removed: Counter) -> list
     if removed:
         counts = ", ".join(f"{table}={count}" for table, count in removed.items())
         warnings.append(f"Удалены записи, которых нет в файле: {counts}")
-    in_source = {u.id for u in data.users}
+    in_source = _actor_ids(data)
     kept = [
         row["username"]
         for row in conn.execute("SELECT actor_id, username FROM actors WHERE is_manual = 1")
@@ -240,6 +278,7 @@ def _write_meta(conn: sqlite3.Connection, report: dict, data_changed: bool) -> N
         "contract_version": CONTRACT_VERSION,
         "dq_status": report["status"],
         "dq_error_count": str(report["error_count"]),
+        "dq_warning_count": str(report["warning_count"]),
     }
     stored = db.read_meta(conn)
     # loaded_at меняется только вместе с данными: повторный запуск не трогает БД
@@ -279,7 +318,7 @@ def load(
             changed += _load_merge_requests(conn, data)
             changed += _load_changes(conn, data)
             _write_meta(conn, report, data_changed=changed > 0)
-            warnings = _warnings(conn, data, removed)
+            warnings = [*_warnings(conn, data, removed), *dq_checks.warning_lines(report)]
         rows = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
     finally:
         conn.close()

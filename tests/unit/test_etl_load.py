@@ -5,6 +5,7 @@ import pytest
 
 from etl import db
 from etl.classify import reclassify
+from etl.config import CONTRACT_VERSION
 from etl.load import DataQualityError, main
 
 DATA_TABLES = ("actors", "projects", "releases", "merge_requests", "mr_changes")
@@ -47,8 +48,8 @@ def test_meta_describes_source(mini, run_load, query, tmp_path):
     meta = dict(query("SELECT key, value FROM meta"))
     expected_sha = hashlib.sha256((tmp_path / "source.json").read_bytes()).hexdigest()
     assert meta["source_sha256"] == expected_sha
-    assert meta["contract_version"] == "1.0.0"
-    assert meta["dq_status"] == "passed"
+    assert meta["contract_version"] == CONTRACT_VERSION
+    assert (meta["dq_status"], meta["dq_warning_count"]) == ("passed", "0")
     assert meta["loaded_at"].endswith("Z")
 
 
@@ -161,3 +162,59 @@ def test_cli_reports_key_conflict_and_keeps_db(mini, run_load, dump, tmp_path, d
     assert "--reload" in capsys.readouterr().err
     assert dump() == before
     assert main([*args, "--reload"]) == 0
+
+
+NO_AUTHOR = {
+    "null": lambda m: m.update(author=None),
+    "missing key": lambda m: m.pop("author"),
+    "not in users": lambda m: m.update(author={"id": 999}),
+}
+
+
+@pytest.mark.parametrize("case", NO_AUTHOR)
+def test_mr_without_known_author_goes_to_unknown(mini, run_load, query, dump, case):
+    NO_AUTHOR[case](next(m for m in mini["merge_requests"] if m["iid"] == 1))
+    summary = run_load(mini)
+    assert any("«неизвестно»" in w for w in summary["warnings"])
+    assert query("SELECT author_id, actor_type FROM v_mr_lines WHERE mr_iid = 1") == [
+        (0, "unknown")
+    ]
+    # 150 строк MR 1 перешли от AI к «неизвестно»; остальное как в mini.json
+    assert dict(query(BY_TYPE.format("v_file_changes"))) == {
+        "ai_agent": 400,
+        "human": 250,
+        "unknown": 350,
+    }
+    assert query(
+        "SELECT username, actor_type, classification_basis FROM actors WHERE actor_id = 0"
+    ) == [("unknown-author", "unknown", "default:missing_author")]
+    assert dict(query("SELECT key, value FROM meta"))["dq_warning_count"] == "1"
+
+    before = dump()
+    assert run_load(mini)["changed_rows"] == 0
+    assert dump() == before
+    run_load(mini, reload=True)
+    assert dump("actors", "merge_requests", "mr_changes") == {
+        t: rows for t, rows in before.items() if t in ("actors", "merge_requests", "mr_changes")
+    }
+
+
+def test_service_actor_disappears_when_author_is_set(mini, run_load, query):
+    mr = next(m for m in mini["merge_requests"] if m["iid"] == 1)
+    original = dict(mr["author"])
+    mr["author"] = None
+    run_load(mini)
+    assert query("SELECT COUNT(*) FROM actors WHERE actor_id = 0") == [(1,)]
+    mr["author"] = original
+    assert run_load(mini)["rows"]["actors"] == 5
+    assert query("SELECT COUNT(*) FROM actors WHERE actor_id = 0") == [(0,)]
+
+
+def test_no_service_actor_when_all_authors_are_known(mini, run_load):
+    assert run_load(mini)["rows"]["actors"] == 5
+
+
+def test_other_broken_references_still_reject_the_load(mini, run_load):
+    next(m for m in mini["merge_requests"] if m["iid"] == 1)["project_id"] = 999
+    with pytest.raises(DataQualityError):
+        run_load(mini)
