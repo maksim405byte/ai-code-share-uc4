@@ -124,7 +124,152 @@ assert trend["meta"]["scope"]["coverage"] == "merged"
 
 ```sh
 python3.11 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt pytest
-.venv/bin/python -m pytest
+.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m pytest tests web/test/test_demo.py
 .venv/bin/python -m json.tool contracts/report.schema.json > /dev/null
+.venv/bin/python -m json.tool contracts/effectiveness.schema.json > /dev/null
 ```
+
+# FR-4 / UC-3. Черновой контракт расчёта эффективности
+
+У1 передаёт нормализованный снимок MR, тредов и результатов проверок. У3 задаёт фильтры, группировку или профиль оценки и получает словари для сериализации в JSON. Расчёт выполняется в памяти по входным записям. [Черновая JSON Schema FR-4](../contracts/effectiveness.schema.json) описывает сырые метрики, оценку и сравнение. Для настройки профиля в ней есть отдельное определение `$defs/profile_config`.
+
+## Входные модели
+
+Все модели определены в [core.effectiveness_models](effectiveness_models.py).
+
+| Модель | Поля |
+|---|---|
+| `EffectivenessMR` | `project_id: int`, `iid: int`, `state: Literal["opened", "closed", "merged"]`, `created_at: datetime`, `author_id: int \| None = None`, `actor_type: str \| None = None`, `role: str \| None = None`, `release_tag: str \| None = None`. |
+| `DiscussionThread` | `mr_key: MRKey`, `discussion_id: str`, `notes: tuple[DiscussionNote, ...]`, `individual_note: bool = False`. Один объект соответствует одному обсуждению. |
+| `DiscussionNote` | `system: bool`, `resolvable: bool`, `resolved: bool`, `resolved_by: int \| None = None`. У1 передаёт ID из `resolved_by.id` при наличии известного актора. |
+| `PipelineResult` | `mr_key: MRKey`, `lint: CheckStatusInput = "missing"`, `tests: CheckStatusInput = "missing"`, `sast: CheckStatusInput = "missing"`. В модели хранятся нормализованные `success`, `failed`, `missing`, `not_configured`. |
+| `EffectivenessScope` | `created_from: datetime \| None`, `created_to: datetime \| None`, `project_ids: tuple[int, ...] \| None`, `author_ids: tuple[int \| None, ...] \| None`, `actor_types: tuple[ActorCategory, ...] \| None`, `roles: tuple[str \| None, ...] \| None`. По умолчанию каждое поле равно `None`. |
+
+У MR ключ `(project_id, iid)`, `discussion_id` уникален во всём снимке, у итогового pipeline ключ совпадает с ключом MR. При дубле ключа или ссылке на MR вне переданного набора ядро возвращает `ValueError` до применения фильтров. Срез включает все три состояния MR.
+
+Период отбирает когорту по времени создания MR в интервале `[created_from, created_to)`. Даты с часовым поясом приводятся к UTC. Каждую границу можно опустить, равные границы дают пустой срез. Значения внутри одного фильтра объединяются по ИЛИ, разные фильтры по И. Коллекции фильтров передаются кортежами. У фильтра `None` означает отсутствие ограничения, пустой кортеж исключает все записи. В фильтрах `author_ids` и `roles` элемент `None` выбирает пропуски. Нулевые и отрицательные целочисленные ID допустимы, булевы значения вызывают `ValueError`.
+
+## Публичная функция и результат
+
+```python
+# core.effectiveness
+compute_effectiveness(
+    records: Iterable[EffectivenessMR],
+    *,
+    discussions: Iterable[DiscussionThread] = (),
+    pipelines: Iterable[PipelineResult] = (),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
+    group_by: EffectivenessGroupBy | None = None,
+) -> EffectivenessReport
+```
+
+`EffectivenessReport` содержит `group_by`, `totals` для всего среза и список `groups`. У `totals` и каждой группы есть `mr_count` и словарь `metrics` с ключами E1–E8. Группа дополнительно содержит `key`. На вызов задаётся одно измерение `author`, `actor_type`, `role` или `project`. При `group_by=None` и при пустом срезе `groups` пуст. Для выбранного измерения возвращаются присутствующие в срезе группы, ключи сортируются по возрастанию, `null` в конце. Ключ автора или роли при отсутствии данных равен `null`. Ключ для неизвестного типа актора равен `"unknown"`.
+
+Каждая метрика содержит целочисленные `numerator` и `denominator`, долю `value` от 0 до 1 и счётчики `coverage`. При нулевом знаменателе `value` равен `null`. В каждой группе и в итогах доля вычисляется из суммарных счётчиков соответствующих наблюдений.
+
+| Метрика | Числитель / знаменатель | Ключи `coverage` |
+|---|---|---|
+| E1 | MR в состоянии `merged` / все MR | `opened`, `closed`, `merged` |
+| E2 | MR с релизным тегом / все MR | `opened`, `closed`, `merged`, `released` |
+| E3 | MR в состоянии `closed` / все MR | `opened`, `closed`, `merged` |
+| E4 | Неразрешённые треды / учитываемые треды | `excluded`, `resolved`, `unresolved` |
+| E5 | Треды, разрешённые автором MR / все разрешённые треды | `self`, `other`, `unknown` |
+| E6 | Успешные lint / выполненные lint | `success`, `failed`, `missing`, `not_configured` |
+| E7 | Успешные tests / выполненные tests | `success`, `failed`, `missing`, `not_configured` |
+| E8 | Успешные SAST / выполненные SAST | `success`, `failed`, `missing`, `not_configured` |
+
+Для E4 сумма счётчиков покрытия даёт число переданных тредов по выбранным MR, для E5 — число разрешённых. Покрытие каждой проверки суммируется до количества выбранных MR. Срез без тредов даёт нулевое покрытие E4 и E5. Из тредов в снимке невозможно вывести полноту их выгрузки.
+
+## Допущения для согласования с У1 и У3
+
+- **Состояние и релиз.** Период определяет только когорту MR. Для выбранного MR берётся состояние и релизный тег из снимка, независимо от даты слияния, релиза, обсуждения или запуска проверок. E3 использует состояние `closed`. По контракту У1 наличие релизного тега у `merged` означает попадание в релиз. Без тега MR считается невыпущенным. У1 проверяет соответствие тегов каталогу релизов. Ядро проверяет состояние MR и отвергает пустые и зарезервированные теги `all` и `unreleased`.
+- **Учитываемые треды.** `individual_note=True` всегда увеличивает `excluded`. Для остальных тредов учитываются заметки с `system=False` и `resolvable=True`. Если их нет, тред исключается. Если хотя бы одна из них открыта, весь тред считается неразрешённым. Тред с единственной подходящей заметкой учитывается при `individual_note=False`. Порядок заметок и число ответов на вес треда не влияют.
+- **Самостоятельность и известность resolver.** `self` требует однозначного известного resolver и совпадения с известным автором MR. `other` означает однозначного известного resolver без подтверждённого `self`, в том числе при `author_id=None`. Пропущенный resolver хотя бы у одной учитываемой заметки или разные resolver дают `unknown`. Все разрешённые треды входят в знаменатель E5. `self + other` соответствует смыслу `resolved_by_known` из PR №10 с предложенным в PR №7 представлением отсутствующего автора. У PR №10 автор MR обязателен. Смысл `other` в случае отсутствующего автора описывает известность resolver, он не подтверждает различие двух известных людей. [PR №7](https://github.com/maksim405byte/ai-code-share-uc4/pull/7) · [PR №10](https://github.com/maksim405byte/ai-code-share-uc4/pull/10)
+- **Атрибуция.** Треды и проверки наследуют разрезы автора и проекта MR. Ядро сравнивает переданные числовые ID как есть. У MR без автора тип равен `unknown`, роль отсутствует. У известного автора без явного типа сохраняются ID и роль.
+- **Pipeline.** Чистое ядро принимает максимум один итоговый результат на MR. Запись pipeline может отсутствовать, тогда все три проверки считаются `missing`. `None`, `skipped`, `canceled`, `running`, `pending` и `unknown` нормализуются в `missing`. `not_configured` остаётся отдельной категорией. Выполненными считаются только `success` и `failed`. Неконтрактные статусы отдельной проверки вызывают `ValueError`. Общий статус pipeline на отдельные проверки не распространяется.
+
+Имена полей исходной выгрузки с одним `mr_iid` следует сопоставить с полным ключом MR на стороне У1. Публичный формат ядра использует полный ключ и сохраняет дроби и покрытие для вывода в У3.
+
+## Чтение снимка SQLite для У3
+
+`core.effectiveness_repository.SQLiteEffectivenessRepository(path: str | Path).read_snapshot() -> EffectivenessSnapshot` читает базу в одной read-only транзакции. Снимок содержит кортежи `mrs`, `discussions`, `pipelines`. Адаптер рассчитан на предложенную схему из PR №10. Он читает `v_mr_facts`, `v_thread_facts`, `discussion_notes`, `actors` и `v_pipeline_facts`. В `discussions` сохраняются пустые и исключённые треды с исходными заметками. В `pipelines` передаются фактические запуски, выбранные `v_pipeline_facts` по последнему `run_seq`. MR без запуска остаётся в `mrs`. Отсутствие нужной таблицы, представления или колонки даёт `ValueError` с указанием элемента контракта. Ошибка открытия файла приходит из SQLite.
+
+Адаптер подтверждает автора MR и resolver по `actors`. В обновлённой схеме PR №10 берутся только строки с `in_source = 1`. ID вне текущего среза и служебная запись с `classification_basis = 'default:missing_author'` приводятся к `None`. Аккаунт с категорией `unknown` и обычным основанием классификации сохраняет свой ID. В старой схеме это относится и к обычному ID `0`. У3 передаёт `None` в фильтре `author_ids`, чтобы выбрать MR без автора.
+
+Обе ревизии FR‑4 используют версию контракта `1.1.0`. Адаптер проверяет наличие `actors.in_source` в той же read-only транзакции. Для прежней схемы без колонки сохраняется проверка по справочнику с исключением служебной записи. Чтобы отличать записи, оставленные для истории ручной классификации, такую базу нужно обновить через ETL У1.
+
+```python
+from core.effectiveness import compute_effectiveness
+from core.effectiveness_repository import SQLiteEffectivenessRepository
+
+snapshot = SQLiteEffectivenessRepository("data/ai_share.db").read_snapshot()
+report = compute_effectiveness(
+    snapshot.mrs, discussions=snapshot.discussions, pipelines=snapshot.pipelines, group_by="actor_type",
+)
+```
+
+## Интегральная оценка и профили ролей
+
+Публичные интерфейсы [core.scoring](scoring.py).
+
+```python
+MetricThreshold(min_denominator: int = 1, min_coverage: float = 0.0)
+ScoringProfile(
+    weights: Mapping[EffectivenessMetric, float],
+    thresholds: Mapping[EffectivenessMetric, MetricThreshold] = field(default_factory=dict),
+    name: str | None = None,
+)
+
+def resolve_role_profile(
+    role: str | None,
+    *,
+    role_profiles: Mapping[str, ScoringProfile],
+    default: ScoringProfile,
+) -> ScoringProfile: ...
+
+def compute_score(totals: EffectivenessTotals, *, profile: ScoringProfile) -> ScoreResult: ...
+
+def compare_agent_effectiveness(
+    records: Iterable[EffectivenessMR],
+    *,
+    agent_id: int,
+    profile: ScoringProfile,
+    discussions: Iterable[DiscussionThread] = (),
+    pipelines: Iterable[PipelineResult] = (),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
+) -> AgentComparison: ...
+```
+
+`compute_score` принимает `totals` или элемент `groups` из `compute_effectiveness`. Веса задаются по ключам E1–E8. Допускаются конечные неотрицательные числа с положительной суммой. Пропущенный ключ эквивалентен нулевому весу и исключает метрику из расчёта и проверок достаточности. `DEMO_EQUAL_WEIGHTS` содержит восемь единичных весов для демонстрации. Профиль оценки всегда передаётся явно. У3 может передать пользовательские веса или выбрать профиль по роли оцениваемого агента с помощью `resolve_role_profile`. Для неизвестной или отсутствующей роли используется явно переданный `default`. В сравнении применяется один выбранный профиль.
+
+Исходный `value` остаётся в шкале 0–1. Для E3 и E4 `normalized_value = 1 - value`. Для остальных метрик `normalized_value = value`. Итог `score = 100 * sum(weight * normalized_value) / sum(weight)`. Например, при E1 = 0,50, E3 = 0,25 и весах 1 и 3 результат равен 68,75 балла. Вклады E1 и E3 составляют 12,5 и 56,25 балла.
+
+Результат `ScoreResult` содержит `score`, имя выбранного профиля в `profile`, `mr_count` и `metrics` с деталями всех восьми метрик. В каждой метрике сохраняются `value`, `numerator`, `denominator` и исходные счётчики `coverage`. К ним добавляются `weight`, `normalized_value`, `contribution` в баллах, `coverage_ratio`, применённые `min_denominator` и `min_coverage`, а также список `reasons`.
+
+### Достаточность данных
+
+Порог покрытия задаётся дробью от 0 до 1. Граница включается. У активной метрики должен быть хотя бы один случай в знаменателе и хотя бы одно наблюдение, засчитанное в покрытие, даже если настроенный порог равен нулю.
+
+| Метрики | Расчёт `coverage_ratio` |
+|---|---|
+| E1–E3 | 1 при наличии MR. Состояние и признак релиза определены для каждого нормализованного MR. |
+| E4 | Учитываемые треды / все переданные треды, включая исключённые. Это доля использованных наблюдений в снимке. |
+| E5 | Треды с однозначным известным resolver (`self + other`) / все разрешённые треды. |
+| E6–E8 | Выполненные проверки (`success + failed`) / все MR в срезе. `missing` и `not_configured` уменьшают покрытие и видны раздельно в счётчиках. |
+
+При нулевой базе покрытия `coverage_ratio` равен `null`. Если база есть и покрытие равно 0, активная метрика получает `no_covered_observations`, даже при нулевом знаменателе. В результате `min_denominator` содержит применённый порог `max(1, configured_min_denominator)`, в том числе для отключённой метрики. При нарушении условия для любой метрики с положительным весом итог и вклады всех метрик с положительным весом равны `null`. Нулевой вес даёт вклад 0 и пустой список причин. В `reasons` записи `min_denominator`, `no_covered_observations` и `min_coverage` содержат фактическое (`actual`) и требуемое (`required`) значения. Например, если E6 выполнен в 2 из 4 MR и порог равен 0,60, E6 получит `min_coverage` с фактическим покрытием 0,50 и итог будет `null`.
+
+Если при достаточном знаменателе отсутствует исходное значение метрики, причина `missing_value` также блокирует оценку. Для неё оба числовых поля причины равны `null`.
+
+### Сравнение выбранного агента
+
+`AgentComparison` содержит `agent` с переданным ID, `humans` по всем людям в срезе, `other_agents` по остальным AI-агентам и список `peers` с отдельными оценками этих агентов по возрастанию ID. В `agent` и `peers` поле `agent_id` дополняет `ScoreResult`. Агрегаты используют суммы наблюдений из MR. Категория `unknown` исключена из сравнения.
+
+Один и тот же `scope` применяется ко всем когортам. Например, фильтр только по ID выбранного агента оставит когорты сравнения пустыми. У3 передаёт ID AI-агента из каталога, а снимок определяет, есть ли у него MR в срезе. Пустая когорта возвращает нулевые счётчики и причины отсутствия оценки.
+
+### Что согласовать при интеграции
+
+- У2 и У3 согласуют окончательные веса, минимальные знаменатели, пороги покрытия и политику выбора профиля для агента со сменившейся ролью.
+- У1 и У3 подтверждают совместное применение предложений PR №7 и №10, в том числе известность resolver при отсутствующем авторе MR и исключение служебного resolver. Для порогов E4 и E6–E8 нужно подтвердить полноту снимка и базы покрытия, включая учёт исключённых тредов и явно ненастроенных проверок.
+- У3 согласует формат передачи ID и конфигурации, правила округления при отображении и публикацию версии черновой схемы.
