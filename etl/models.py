@@ -34,7 +34,8 @@ class Project(Record):
 
 
 class AuthorRef(Record):
-    id: int
+    # id может отсутствовать (пустой author или {"id": null}): MR относится к «неизвестно»
+    id: int | None = None
     username: str | None = None
 
 
@@ -42,7 +43,7 @@ class MergeRequest(Record):
     id: int
     iid: int
     project_id: int
-    author: AuthorRef
+    author: AuthorRef | None = None  # нет автора: MR относится к «неизвестно»
     title: str
     state: Literal["opened", "closed", "merged"]
     target_branch: NonEmptyStr
@@ -52,6 +53,10 @@ class MergeRequest(Record):
     closed_at: AwareDatetime | None = None
     release_tag: NonEmptyStr | None = None
     files: list[NonEmptyStr]
+
+    @property
+    def author_id(self) -> int | None:
+        return self.author.id if self.author else None
 
 
 class Diff(Record):

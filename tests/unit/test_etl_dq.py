@@ -13,6 +13,10 @@ def failed_ids(report: dict) -> set[str]:
     return {c["id"] for c in report["checks"] if c["status"] == "failed"}
 
 
+def warning_ids(report: dict) -> set[str]:
+    return {c["id"] for c in report["checks"] if c["status"] == "warning"}
+
+
 def mr(data: dict, iid: int) -> dict:
     return next(m for m in data["merge_requests"] if m["iid"] == iid)
 
@@ -26,7 +30,7 @@ BREAKERS = {
     "diff_pair_unique": lambda d: d["diffs"].append(dict(d["diffs"][0])),
     "diff_lines_non_negative": lambda d: d["diffs"][0].update(removed_lines=-5),
     "mr_files_match_diffs": lambda d: mr(d, 1)["files"].append("extra.py"),
-    "mr_author_exists": lambda d: mr(d, 1).update(author={"id": 999}),
+    "actor_reserved_values": lambda d: d["users"].append({"id": 0, "username": "someone"}),
     "project_refs_exist": lambda d: mr(d, 1).update(project_id=999),
     "mr_release_exists": lambda d: mr(d, 1).update(release_tag="v9.9.9"),
     "release_tag_not_reserved": lambda d: d["releases"].append(
@@ -57,9 +61,36 @@ def test_mini_passes(mini):
     report = check(mini)
     assert report["status"] == "passed"
     assert report["error_count"] == 0
-    assert set(BREAKERS) | FR4_CHECKS | {"schema_valid"} == {
+    assert report["warning_count"] == 0
+    assert set(BREAKERS) | FR4_CHECKS | {"schema_valid", "mr_author_known"} == {
         c["id"] for c in report["checks"]
     }
+
+
+AUTHOR_BREAKERS = {
+    "author is null": lambda m: m.update(author=None),
+    "no author key": lambda m: m.pop("author"),
+    "empty author": lambda m: m.update(author={}),
+    "null author id": lambda m: m.update(author={"id": None}),
+    "author not in users": lambda m: m.update(author={"id": 999}),
+}
+
+
+@pytest.mark.parametrize("case", AUTHOR_BREAKERS)
+def test_missing_author_is_a_warning_not_an_error(mini, case):
+    AUTHOR_BREAKERS[case](mr(mini, 1))
+    report = check(mini)
+    assert report["status"] == "passed"
+    assert report["error_count"] == 0
+    assert report["warning_count"] == 1
+    assert warning_ids(report) == {"mr_author_known"}
+    assert failed_ids(report) == set()
+
+
+@pytest.mark.parametrize("author", ["7", {"id": "7"}, 7])
+def test_malformed_author_is_still_a_schema_error(mini, author):
+    mr(mini, 1)["author"] = author
+    assert failed_ids(check(mini)) == {"schema_valid"}
 
 
 @pytest.mark.parametrize("check_id", BREAKERS)
@@ -100,11 +131,16 @@ def test_report_is_deterministic(mini):
     assert check(mini) == check(mini)
 
 
-def test_cli(mini, tmp_path):
+def test_cli(mini, tmp_path, capsys):
     source, report = tmp_path / "data.json", tmp_path / "report.json"
     args = ["--source", str(source), "--report", str(report)]
     source.write_text(json.dumps(mini), encoding="utf-8")
     assert main(args) == 0
+    mr(mini, 1)["author"] = None
+    source.write_text(json.dumps(mini), encoding="utf-8")
+    assert main(args) == 0  # предупреждение не мешает загрузке
+    assert "ВНИМАНИЕ mr_author_known" in capsys.readouterr().err
+    mr(mini, 1)["author"] = {"id": 2}
     mini["diffs"][0]["added_lines"] = -1
     source.write_text(json.dumps(mini), encoding="utf-8")
     assert main(args) == 1

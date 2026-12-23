@@ -23,12 +23,15 @@ from etl.config import (
     DEFAULT_DQ_REPORT,
     DEFAULT_SOURCE,
     PIPELINE_STATUSES,
+    UNKNOWN_AUTHOR_ID,
+    UNKNOWN_AUTHOR_USERNAME,
 )
 from etl.models import Dataset, Discussion, MergeRequest
 
 MAX_LISTED = 50  # в отчёт попадают первые N нарушений, violation_count содержит все
 # значения параметра «релиз» в расчётном ядре, тегом релиза быть не могут
 RESERVED_TAGS = ("unreleased", "all")
+ERROR, WARNING = "error", "warning"  # ошибка отменяет загрузку, предупреждение нет
 
 
 def _mr(mr: MergeRequest) -> str:
@@ -96,12 +99,23 @@ def mr_files_match_diffs(data: Dataset) -> list[str]:
     ]
 
 
-def mr_author_exists(data: Dataset) -> list[str]:
+def mr_author_known(data: Dataset) -> list[str]:
+    """Автор не указан или не найден: по правилу 5 ТЗ такой MR относится к «неизвестно»."""
     known = {u.id for u in data.users}
+    violations = []
+    for m in data.merge_requests:
+        if m.author_id is None:
+            violations.append(f"{_mr(m)}: автор не указан")
+        elif m.author_id not in known:
+            violations.append(f"{_mr(m)}: author.id={m.author_id} нет в users")
+    return violations
+
+
+def actor_reserved_values(data: Dataset) -> list[str]:
     return [
-        f"{_mr(m)}: author.id={m.author.id}"
-        for m in data.merge_requests
-        if m.author.id not in known
+        f"user id={u.id} username={u.username!r}: значения зарезервированы для служебного актора"
+        for u in data.users
+        if u.id == UNKNOWN_AUTHOR_ID or u.username == UNKNOWN_AUTHOR_USERNAME
     ]
 
 
@@ -290,11 +304,16 @@ CHECKS: list[tuple[Callable[[Dataset], list[str]], str, str]] = [
     (mr_key_unique, "Пара (project_id, iid) уникальна", "error"),
     (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)", "error"),
     (diff_mr_exists, "Каждый diff ссылается на существующий MR", "error"),
+    (actor_reserved_values, "id 0 и username unknown-author не заняты пользователями", "error"),
     (mr_has_diff, "У каждого MR есть diff", "error"),
     (diff_pair_unique, "Пары (mr_iid, file_path) без дублей", "error"),
     (diff_lines_non_negative, "Число строк не отрицательное", "error"),
     (mr_files_match_diffs, "Список files MR совпадает с путями в diff", "error"),
-    (mr_author_exists, "Автор каждого MR существует", "error"),
+    (
+        mr_author_known,
+        "Автор MR указан и есть в users, иначе MR относится к «неизвестно»",
+        "warning",
+    ),
     (project_refs_exist, "Ссылки на проекты существуют", "error"),
     (mr_release_exists, "Релиз каждого MR существует", "error"),
     (release_tag_not_reserved, "Тег релиза не равен unreleased или all", "error"),
@@ -337,7 +356,7 @@ def _result(
 
 def _thread_counts(data: Dataset) -> dict:
     """Наблюдения по тредам и проверкам FR-4 (не влияют на статус DQ)."""
-    author_by_iid = {m.iid: m.author.id for m in data.merge_requests}
+    author_by_iid = {m.iid: m.author_id for m in data.merge_requests}
     known_users = {u.id for u in data.users}
     eligible = resolved = self_resolved = unknown_resolver = ambiguous_resolver = 0
     for d in data.discussions:
@@ -429,6 +448,15 @@ def write_report(report: dict, path: str | Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def warning_lines(report: dict) -> list[str]:
+    """Краткие предупреждения отчёта для сводки load()."""
+    return [
+        f"{check['id']} ({check['violation_count']}): {check['description']}"
+        for check in report["checks"]
+        if check["status"] == "warning"
+    ]
 
 
 def format_failures(report: dict) -> str:

@@ -73,6 +73,14 @@
       "violations": []
     },
     {
+      "id": "actor_reserved_values",
+      "description": "id 0 и username unknown-author не заняты пользователями",
+      "severity": "error",
+      "status": "passed",
+      "violation_count": 0,
+      "violations": []
+    },
+    {
       "id": "mr_has_diff",
       "description": "У каждого MR есть diff",
       "severity": "error",
@@ -105,9 +113,9 @@
       "violations": []
     },
     {
-      "id": "mr_author_exists",
-      "description": "Автор каждого MR существует",
-      "severity": "error",
+      "id": "mr_author_known",
+      "description": "Автор MR указан и есть в users, иначе MR относится к «неизвестно»",
+      "severity": "warning",
       "status": "passed",
       "violation_count": 0,
       "violations": []
