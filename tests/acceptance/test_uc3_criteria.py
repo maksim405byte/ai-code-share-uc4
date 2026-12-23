@@ -16,7 +16,8 @@ def test_uc3_independent_reference_matches_golden():
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     actual = calculate(data)
 
-    assert hashlib.sha256(SOURCE.read_bytes()).hexdigest() == expected["source_sha256"]
+    source_bytes = SOURCE.read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(source_bytes).hexdigest() == expected["source_sha256"]
     assert actual["totals"] == expected["totals"]
     assert actual["groups"] == {
         key: {k: v for k, v in expected["groups"][key].items() if k != "score"}

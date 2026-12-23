@@ -17,10 +17,13 @@ OUTPUT = ROOT / "tests/golden/effectiveness_expected_v1.json"
 
 data = json.loads(SOURCE.read_text(encoding="utf-8"))
 actual = calculate(data)
+source_bytes = SOURCE.read_bytes().replace(b"\r\n", b"\n")
+source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+
 payload = {
     "reference_version": "uc3-reference-1.0",
     "source_file": "data/raw/dataset_case_effectiveness_2.json",
-    "source_sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
+    "source_sha256": source_sha256,
     "totals": actual["totals"],
     "groups": {
         key: {**value, "score": score(value)}
