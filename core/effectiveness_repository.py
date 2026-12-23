@@ -38,12 +38,12 @@ class SQLiteEffectivenessRepository:
             conn.row_factory = sqlite3.Row
             conn.execute("BEGIN")
             try:
-                # The PR #7 classification basis identifies the placeholder, irrespective of its ID.
-                known_actors = {
-                    actor_id for actor_id, basis in conn.execute(
-                        "SELECT actor_id, classification_basis FROM actors"
-                    ) if basis != _MISSING_AUTHOR_BASIS
-                }
+                # Both FR-4 schema revisions report contract version 1.1.0.
+                actor_columns = {row["name"] for row in conn.execute("PRAGMA table_info(actors)")}
+                actor_query = "SELECT actor_id FROM actors WHERE classification_basis IS NOT ?"
+                if "in_source" in actor_columns:
+                    actor_query += " AND in_source = 1"
+                known_actors = {actor_id for (actor_id,) in conn.execute(actor_query, (_MISSING_AUTHOR_BASIS,))}
                 mrs = _read_mrs(conn, known_actors)
                 keys = {mr_id: mr.key for mr_id, mr in mrs.items()}
                 discussions = _read_discussions(conn, keys, known_actors)

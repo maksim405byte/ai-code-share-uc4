@@ -15,8 +15,11 @@ def fr4_db(tmp_path):
     # PR10 column names and view grains. The fixture also provides the proposed PR7 actor.
     with closing(sqlite3.connect(path)) as conn:
         conn.executescript("""
-            CREATE TABLE actors (actor_id INTEGER PRIMARY KEY, classification_basis TEXT NOT NULL);
-            INSERT INTO actors VALUES
+            CREATE TABLE actors (
+                actor_id INTEGER PRIMARY KEY, classification_basis TEXT NOT NULL,
+                in_source INTEGER NOT NULL DEFAULT 1 CHECK (in_source IN (0, 1))
+            );
+            INSERT INTO actors (actor_id, classification_basis) VALUES
                 (0, 'default:missing_author'), (1, 'users.actor_type=human'),
                 (2, 'users.actor_type=ai_agent'), (4, 'users.actor_type=unknown');
 
@@ -127,6 +130,53 @@ def test_sqlite_resolves_zero_only_if_classification_identifies_service_actor(fr
     snapshot = _read(fr4_db)
     assert next(mr for mr in snapshot.mrs if mr.key == (20, 1)).author_id == 0
     assert next(t for t in snapshot.discussions if t.discussion_id == "service").notes[0].resolved_by == 0
+
+
+@pytest.mark.parametrize("in_source, expected_resolver", [(0, None), (1, 99)])
+def test_sqlite_only_confirms_resolver_in_current_source(fr4_db, in_source, expected_resolver):
+    with closing(sqlite3.connect(fr4_db)) as conn, conn:
+        conn.execute(
+            "INSERT INTO actors VALUES (99, 'manual_reclassification: prior review', ?)", (in_source,),
+        )
+    snapshot = _read(fr4_db)
+    thread = next(t for t in snapshot.discussions if t.discussion_id == "dangling")
+    assert thread.notes[0].resolved_by == expected_resolver
+
+
+@pytest.mark.parametrize("min_coverage, expected_score", [(0.6, 45.0), (0.7, None)])
+def test_actor_history_does_not_change_metrics_or_score(fr4_db, tmp_path, min_coverage, expected_score):
+    reused = tmp_path / "reused.db"
+    with closing(sqlite3.connect(fr4_db)) as source, closing(sqlite3.connect(reused)) as destination:
+        source.backup(destination)
+        with destination:
+            destination.execute("INSERT INTO actors VALUES (99, 'manual_reclassification: prior review', 0)")
+
+    profile = ScoringProfile({"E1": 1, "E5": 1}, {"E5": MetricThreshold(5, min_coverage)})
+    reports = []
+    for path in (fr4_db, reused):
+        snapshot = _read(path)
+        totals = compute_effectiveness(
+            snapshot.mrs, discussions=snapshot.discussions, pipelines=snapshot.pipelines,
+        )["totals"]
+        e5 = totals["metrics"]["E5"]
+        assert e5 == {
+            "numerator": 2, "denominator": 5, "value": 0.4,
+            "coverage": {"self": 2, "other": 1, "unknown": 2},
+        }
+        score = compute_score(totals, profile=profile)
+        assert score["metrics"]["E5"]["coverage_ratio"] == 0.6
+        assert score["score"] == expected_score
+        reports.append((totals, score))
+
+    assert reports[0] == reports[1]
+
+
+def test_sqlite_reads_legacy_actors_without_presence_column(fr4_db):
+    expected = _read(fr4_db)
+    with closing(sqlite3.connect(fr4_db)) as conn, conn:
+        conn.execute("ALTER TABLE actors DROP COLUMN in_source")
+
+    assert _read(fr4_db) == expected
 
 
 def test_missing_sqlite_contract_has_actionable_error(tmp_path):
