@@ -96,7 +96,31 @@
             "unevaluatedProperties": false
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "group_by": { "const": null } } },
+          "then": { "properties": { "groups": { "maxItems": 0 } } }
+        },
+        {
+          "if": { "properties": { "group_by": { "const": "author" } } },
+          "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["integer", "null"] } } } } } }
+        },
+        {
+          "if": { "properties": { "group_by": { "const": "role" } } },
+          "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": ["string", "null"] } } } } } }
+        },
+        {
+          "if": { "properties": { "group_by": { "const": "project" } } },
+          "then": { "properties": { "groups": { "items": { "properties": { "key": { "type": "integer" } } } } } }
+        },
+        {
+          "if": { "properties": { "group_by": { "const": "actor_type" } } },
+          "then": {
+            "properties": { "groups": { "items": { "properties": { "key": { "enum": ["ai_agent", "human", "unknown"] } } } } }
+          }
+        }
+      ]
     },
     "insufficiency": {
       "type": "object",
@@ -120,7 +144,7 @@
         "normalized_value": { "$ref": "#/$defs/nullable_ratio" },
         "contribution": { "$ref": "#/$defs/nullable_points" },
         "coverage_ratio": { "$ref": "#/$defs/nullable_ratio" },
-        "min_denominator": { "$ref": "#/$defs/count" },
+        "min_denominator": { "type": "integer", "minimum": 1 },
         "min_coverage": { "$ref": "#/$defs/ratio" },
         "reasons": { "type": "array", "items": { "$ref": "#/$defs/insufficiency" } }
       }

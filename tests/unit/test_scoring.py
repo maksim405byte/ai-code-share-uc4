@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from math import fsum
 
 import pytest
@@ -21,8 +21,7 @@ from core.scoring import (
     resolve_role_profile,
 )
 
-
-START = datetime(2026, 3, 1, tzinfo=timezone.utc)
+START = datetime(2026, 3, 1, tzinfo=UTC)
 END = START + timedelta(days=1)
 
 
@@ -129,7 +128,10 @@ def test_pipeline_absence_is_not_scored_as_failed(status):
     assert row["value"] is row["normalized_value"] is row["contribution"] is None
     assert row["coverage"] == {"success": 0, "failed": 0, "missing": 0, "not_configured": 0} | {status: 1}
     assert row["coverage_ratio"] == 0
-    assert row["reasons"] == [{"code": "min_denominator", "actual": 0, "required": 1}]
+    assert row["reasons"] == [
+        {"code": "min_denominator", "actual": 0, "required": 1},
+        {"code": "no_covered_observations", "actual": 0, "required": 1},
+    ]
 
 
 def test_empty_report_with_zero_minimum_still_requires_data():
@@ -227,8 +229,8 @@ def test_comparison_uses_common_scope_and_pools_raw_observations():
     )
     discussions = [
         DiscussionThread(mrs[2].key, "one", (DiscussionNote(False, True, True, 2),)),
-        DiscussionThread(mrs[3].key, "one", (DiscussionNote(False, True, False),)),
-        DiscussionThread(mrs[4].key, "one", (DiscussionNote(False, True, False),)),
+        DiscussionThread(mrs[3].key, "two", (DiscussionNote(False, True, False),)),
+        DiscussionThread(mrs[4].key, "three", (DiscussionNote(False, True, False),)),
     ]
     pipelines = [
         PipelineResult(mrs[2].key, lint="success"),

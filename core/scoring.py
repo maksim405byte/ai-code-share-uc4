@@ -18,7 +18,13 @@ from .effectiveness import (
     _Counts,
     _observations,
 )
-from .effectiveness_models import DiscussionThread, EffectivenessMR, EffectivenessScope, PipelineResult
+from .effectiveness_models import (
+    DEFAULT_EFFECTIVENESS_SCOPE,
+    DiscussionThread,
+    EffectivenessMR,
+    EffectivenessScope,
+    PipelineResult,
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +46,8 @@ class ScoringProfile:
     name: str | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.weights, Mapping) or not isinstance(self.thresholds, Mapping):
+            raise ValueError("weights and thresholds must be mappings by metric")  # noqa: TRY004 - FR-4 input contract
         weights = dict(self.weights)
         thresholds = dict(self.thresholds)
         for metric, weight in weights.items():
@@ -53,7 +61,7 @@ class ScoringProfile:
             if metric not in EFFECTIVENESS_METRICS:
                 raise ValueError(f"Unknown metric in thresholds: {metric!r}")
             if not isinstance(threshold, MetricThreshold):
-                raise ValueError(f"Threshold for {metric} must be a MetricThreshold")
+                raise ValueError(f"Threshold for {metric} must be a MetricThreshold")  # noqa: TRY004 - FR-4 input contract
         if self.name is not None and (not isinstance(self.name, str) or not self.name.strip()):
             raise ValueError("Profile name must be None or a non-blank string")
         object.__setattr__(self, "weights", MappingProxyType(weights))
@@ -104,6 +112,15 @@ def resolve_role_profile(
     role: str | None, *, role_profiles: Mapping[str, ScoringProfile], default: ScoringProfile,
 ) -> ScoringProfile:
     """Resolve the target role once, using the caller's fallback for an unmapped role."""
+    if role is not None and not isinstance(role, str):
+        raise ValueError("role must be a string or None")
+    if not isinstance(default, ScoringProfile):
+        raise ValueError("default must be a ScoringProfile")  # noqa: TRY004 - FR-4 input contract
+    if not isinstance(role_profiles, Mapping) or any(
+        not isinstance(key, str) or not isinstance(profile, ScoringProfile)
+        for key, profile in role_profiles.items()
+    ):
+        raise ValueError("role_profiles must map role strings to ScoringProfile values")
     return role_profiles.get(role, default) if role is not None else default
 
 
@@ -125,19 +142,21 @@ def _explain_metric(
     metric: EffectivenessMetric, result: MetricResult, weight: float, threshold: MetricThreshold,
 ) -> ScoredMetric:
     value = result["value"]
+    if value is not None and (type(value) not in (int, float) or not 0 <= value <= 1):
+        raise ValueError(f"{metric} value must be a ratio between 0 and 1 or None")
     quality = 1 - value if value is not None and metric in ("E3", "E4") else value
     coverage_ratio = _coverage_ratio(metric, result)
     reasons: list[Insufficiency] = []
+    required_denominator = max(1, threshold.min_denominator)
     if weight > 0:
         denominator = result["denominator"]
-        required_denominator = max(1, threshold.min_denominator)
         if denominator < required_denominator:
             reasons.append({
                 "code": "min_denominator", "actual": denominator, "required": required_denominator,
             })
         elif value is None:
             reasons.append({"code": "missing_value", "actual": None, "required": None})
-        if denominator and coverage_ratio == 0:
+        if coverage_ratio == 0:
             reasons.append({"code": "no_covered_observations", "actual": 0, "required": 1})
         if threshold.min_coverage > 0 and (coverage_ratio is None or coverage_ratio < threshold.min_coverage):
             reasons.append({
@@ -150,7 +169,7 @@ def _explain_metric(
         "normalized_value": quality,
         "coverage_ratio": coverage_ratio,
         "contribution": 0.0 if weight == 0 else None,
-        "min_denominator": threshold.min_denominator,
+        "min_denominator": required_denominator,
         "min_coverage": threshold.min_coverage,
         "reasons": reasons,
     }
@@ -158,13 +177,21 @@ def _explain_metric(
 
 def compute_score(totals: EffectivenessTotals, *, profile: ScoringProfile) -> ScoreResult:
     """Score one slice or group from compute_effectiveness with an explicit profile."""
-    metrics = {
-        metric: _explain_metric(
-            metric, totals["metrics"][metric], profile.weights.get(metric, 0.0),
-            profile.thresholds.get(metric, _DEFAULT_THRESHOLD),
-        )
-        for metric in EFFECTIVENESS_METRICS
-    }
+    if not isinstance(profile, ScoringProfile):
+        raise ValueError("profile must be a ScoringProfile")  # noqa: TRY004 - FR-4 input contract
+    if not isinstance(totals, Mapping):
+        raise ValueError("totals must be a breakdown from compute_effectiveness")  # noqa: TRY004 - FR-4 input contract
+    try:
+        mr_count = totals["mr_count"]
+        metrics = {
+            metric: _explain_metric(
+                metric, totals["metrics"][metric], profile.weights.get(metric, 0.0),
+                profile.thresholds.get(metric, _DEFAULT_THRESHOLD),
+            )
+            for metric in EFFECTIVENESS_METRICS
+        }
+    except (KeyError, TypeError) as exc:
+        raise ValueError("totals must contain mr_count and the E1–E8 metric breakdowns") from exc
     score = None
     if not any(item["reasons"] for item in metrics.values()):
         # Scaling the weights keeps sums finite even for very large valid weights.
@@ -180,7 +207,7 @@ def compute_score(totals: EffectivenessTotals, *, profile: ScoringProfile) -> Sc
             item["contribution"] = 100 * (term / total_weight)
             terms.append(term)
         score = 100 * (fsum(terms) / total_weight)
-    return {"score": score, "profile": profile.name, "mr_count": totals["mr_count"], "metrics": metrics}
+    return {"score": score, "profile": profile.name, "mr_count": mr_count, "metrics": metrics}
 
 
 def compare_agent_effectiveness(
@@ -190,11 +217,13 @@ def compare_agent_effectiveness(
     profile: ScoringProfile,
     discussions: Iterable[DiscussionThread] = (),
     pipelines: Iterable[PipelineResult] = (),
-    scope: EffectivenessScope = EffectivenessScope(),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
 ) -> AgentComparison:
     """Compare the selected agent with humans and peers on the same scoped snapshot."""
     if type(agent_id) is not int:
         raise ValueError("agent_id must be an integer")
+    if not isinstance(profile, ScoringProfile):
+        raise ValueError("profile must be a ScoringProfile")  # noqa: TRY004 - FR-4 input contract
     selected = _Counts()
     humans = _Counts()
     other_agents = _Counts()

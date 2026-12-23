@@ -9,6 +9,7 @@ from typing import Literal, TypedDict
 
 from .effectiveness_models import (
     CHECK_STATUSES,
+    DEFAULT_EFFECTIVENESS_SCOPE,
     CheckStatus,
     DiscussionThread,
     EffectivenessMR,
@@ -65,13 +66,15 @@ def _metric(numerator: int, denominator: int, coverage: dict[str, int]) -> Metri
 
 
 def _thread_outcome(thread: DiscussionThread, author_id: int | None) -> ThreadOutcome:
+    if thread.individual_note:
+        return "excluded"
     eligible = [note for note in thread.notes if note.resolvable and not note.system]
     if not eligible:
         return "excluded"
     if any(not note.resolved for note in eligible):
         return "unresolved"
     resolvers = {note.resolved_by for note in eligible}
-    if len(resolvers) != 1 or None in resolvers or author_id is None:
+    if len(resolvers) != 1 or None in resolvers:
         return "unknown"
     return "self" if author_id in resolvers else "other"
 
@@ -126,23 +129,35 @@ def _observations(
     scope: EffectivenessScope,
 ) -> Iterator[tuple[EffectivenessMR, Counter[ThreadOutcome], PipelineResult]]:
     """Validate a snapshot and yield the observations used by each selected MR."""
+    if not isinstance(scope, EffectivenessScope):
+        raise ValueError("scope must be an EffectivenessScope")  # noqa: TRY004 - FR-4 input contract
+    for name, value in (("records", records), ("discussions", discussions), ("pipelines", pipelines)):
+        if not isinstance(value, Iterable) or isinstance(value, (str, bytes)):
+            raise ValueError(f"{name} must be an iterable of normalized records")  # noqa: TRY004 - FR-4 input contract
     mrs: dict[MRKey, EffectivenessMR] = {}
     for mr in records:
+        if not isinstance(mr, EffectivenessMR):
+            raise ValueError("records must contain EffectivenessMR")  # noqa: TRY004 - FR-4 input contract
         if mr.key in mrs:
             raise ValueError(f"Duplicate MR key (project_id, iid): {mr.key!r}")
         mrs[mr.key] = mr
 
-    threads_by_mr: defaultdict[MRKey, dict[str, DiscussionThread]] = defaultdict(dict)
+    thread_ids: set[str] = set()
+    threads_by_mr: defaultdict[MRKey, list[DiscussionThread]] = defaultdict(list)
     for thread in discussions:
+        if not isinstance(thread, DiscussionThread):
+            raise ValueError("discussions must contain DiscussionThread")  # noqa: TRY004 - FR-4 input contract
         if thread.mr_key not in mrs:
             raise ValueError(f"Discussion references unknown MR key: {thread.mr_key!r}")
-        threads = threads_by_mr[thread.mr_key]
-        if thread.discussion_id in threads:
-            raise ValueError(f"Duplicate discussion {thread.discussion_id!r} for MR {thread.mr_key!r}")
-        threads[thread.discussion_id] = thread
+        if thread.discussion_id in thread_ids:
+            raise ValueError(f"Duplicate discussion ID: {thread.discussion_id!r}")
+        thread_ids.add(thread.discussion_id)
+        threads_by_mr[thread.mr_key].append(thread)
 
     pipelines_by_mr: dict[MRKey, PipelineResult] = {}
     for pipeline in pipelines:
+        if not isinstance(pipeline, PipelineResult):
+            raise ValueError("pipelines must contain PipelineResult")  # noqa: TRY004 - FR-4 input contract
         if pipeline.mr_key not in mrs:
             raise ValueError(f"Pipeline references unknown MR key: {pipeline.mr_key!r}")
         if pipeline.mr_key in pipelines_by_mr:
@@ -153,7 +168,7 @@ def _observations(
         if not scope.matches(mr):
             continue
         outcomes = Counter(
-            _thread_outcome(thread, mr.author_id) for thread in threads_by_mr.get(key, {}).values()
+            _thread_outcome(thread, mr.author_id) for thread in threads_by_mr.get(key, ())
         )
         result = pipelines_by_mr.get(key)
         if result is None:
@@ -166,11 +181,11 @@ def compute_effectiveness(
     *,
     discussions: Iterable[DiscussionThread] = (),
     pipelines: Iterable[PipelineResult] = (),
-    scope: EffectivenessScope = EffectivenessScope(),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
     group_by: EffectivenessGroupBy | None = None,
 ) -> EffectivenessReport:
     """Return all eight metrics for the selected MRs and optional groups."""
-    if group_by is not None and group_by not in _GROUP_KEYS:
+    if group_by is not None and (not isinstance(group_by, str) or group_by not in _GROUP_KEYS):
         raise ValueError(f"Unknown grouping: {group_by!r}")
     totals = _Counts()
     groups: defaultdict[GroupKey, _Counts] = defaultdict(_Counts)

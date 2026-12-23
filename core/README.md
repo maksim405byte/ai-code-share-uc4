@@ -124,9 +124,10 @@ assert trend["meta"]["scope"]["coverage"] == "merged"
 
 ```sh
 python3.11 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt pytest
-.venv/bin/python -m pytest
+.venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m pytest tests web/test/test_demo.py
 .venv/bin/python -m json.tool contracts/report.schema.json > /dev/null
+.venv/bin/python -m json.tool contracts/effectiveness.schema.json > /dev/null
 ```
 
 # FR-4 / UC-3. Черновой контракт расчёта эффективности
@@ -140,14 +141,14 @@ python3.11 -m venv .venv
 | Модель | Поля |
 |---|---|
 | `EffectivenessMR` | `project_id: int`, `iid: int`, `state: Literal["opened", "closed", "merged"]`, `created_at: datetime`, `author_id: int \| None = None`, `actor_type: str \| None = None`, `role: str \| None = None`, `release_tag: str \| None = None`. |
-| `DiscussionThread` | `mr_key: MRKey`, `discussion_id: str`, `notes: tuple[DiscussionNote, ...]`. Один объект соответствует одному обсуждению. |
+| `DiscussionThread` | `mr_key: MRKey`, `discussion_id: str`, `notes: tuple[DiscussionNote, ...]`, `individual_note: bool = False`. Один объект соответствует одному обсуждению. |
 | `DiscussionNote` | `system: bool`, `resolvable: bool`, `resolved: bool`, `resolved_by: int \| None = None`. У1 передаёт ID из `resolved_by.id` при наличии известного актора. |
-| `PipelineResult` | `mr_key: MRKey`, `lint: CheckStatus = "missing"`, `tests: CheckStatus = "missing"`, `sast: CheckStatus = "missing"`. `CheckStatus = Literal["success", "failed", "missing", "not_configured"]`. |
+| `PipelineResult` | `mr_key: MRKey`, `lint: CheckStatusInput = "missing"`, `tests: CheckStatusInput = "missing"`, `sast: CheckStatusInput = "missing"`. В модели хранятся нормализованные `success`, `failed`, `missing`, `not_configured`. |
 | `EffectivenessScope` | `created_from: datetime \| None`, `created_to: datetime \| None`, `project_ids: tuple[int, ...] \| None`, `author_ids: tuple[int \| None, ...] \| None`, `actor_types: tuple[ActorCategory, ...] \| None`, `roles: tuple[str \| None, ...] \| None`. По умолчанию каждое поле равно `None`. |
 
-У MR ключ `(project_id, iid)`, у треда ключ `(mr_key, discussion_id)`, у итогового pipeline ключ совпадает с ключом MR. При дубле ключа или ссылке на MR вне переданного набора ядро возвращает `ValueError` до применения фильтров. Срез включает все три состояния MR.
+У MR ключ `(project_id, iid)`, `discussion_id` уникален во всём снимке, у итогового pipeline ключ совпадает с ключом MR. При дубле ключа или ссылке на MR вне переданного набора ядро возвращает `ValueError` до применения фильтров. Срез включает все три состояния MR.
 
-Период отбирает когорту по времени создания MR в интервале `[created_from, created_to)`. Даты с часовым поясом приводятся к UTC. Каждую границу можно опустить, равные границы дают пустой срез. Значения внутри одного фильтра объединяются по ИЛИ, разные фильтры по И. У фильтра `None` означает отсутствие ограничения, пустой кортеж исключает все записи. В фильтрах `author_ids` и `roles` элемент `None` выбирает пропуски.
+Период отбирает когорту по времени создания MR в интервале `[created_from, created_to)`. Даты с часовым поясом приводятся к UTC. Каждую границу можно опустить, равные границы дают пустой срез. Значения внутри одного фильтра объединяются по ИЛИ, разные фильтры по И. Коллекции фильтров передаются кортежами. У фильтра `None` означает отсутствие ограничения, пустой кортеж исключает все записи. В фильтрах `author_ids` и `roles` элемент `None` выбирает пропуски. Нулевые и отрицательные целочисленные ID допустимы, булевы значения вызывают `ValueError`.
 
 ## Публичная функция и результат
 
@@ -158,7 +159,7 @@ compute_effectiveness(
     *,
     discussions: Iterable[DiscussionThread] = (),
     pipelines: Iterable[PipelineResult] = (),
-    scope: EffectivenessScope = EffectivenessScope(),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
     group_by: EffectivenessGroupBy | None = None,
 ) -> EffectivenessReport
 ```
@@ -183,12 +184,28 @@ compute_effectiveness(
 ## Допущения для согласования с У1 и У3
 
 - **Состояние и релиз.** Период определяет только когорту MR. Для выбранного MR берётся состояние и релизный тег из снимка, независимо от даты слияния, релиза, обсуждения или запуска проверок. E3 использует состояние `closed`. По контракту У1 наличие релизного тега у `merged` означает попадание в релиз. Без тега MR считается невыпущенным. У1 проверяет соответствие тегов каталогу релизов. Ядро проверяет состояние MR и отвергает пустые и зарезервированные теги `all` и `unreleased`.
-- **Учитываемые треды.** Из обсуждения берутся только заметки с `system=False` и `resolvable=True`. Если таких заметок нет, тред исключается. Если хотя бы одна из них открыта, весь тред считается неразрешённым. Это же правило применяется к треду из одной пользовательской заметки. Порядок заметок и число ответов на вес треда не влияют.
-- **Самостоятельность.** У полностью разрешённого треда все учитываемые заметки должны указывать одного известного resolver. Для E5 его ID сравнивается с ID автора MR. Отсутствующий автор, пропущенный resolver хотя бы у одной заметки или разные resolver дают категорию `unknown` в покрытии E5. Такой разрешённый тред входит в знаменатель E5.
-- **Атрибуция.** Треды и проверки наследуют разрезы автора и проекта MR. Адаптер сопоставляет служебные записи и неизвестных акторов из контракта У1 с `None` в полях `author_id` и `resolved_by` и в фильтре `author_ids`. Ядро сопоставляет переданные числовые ID как есть. У MR без автора тип считается `unknown`, роль отсутствует. У известного автора без явного типа сохраняются ID и роль, а тип считается `unknown`.
-- **Pipeline.** У1 передаёт максимум один итоговый результат на MR. Если в источнике появятся повторы или перезапуски, правило выбора итоговой записи нужно согласовать до интеграции. Запись pipeline целиком может отсутствовать, тогда все три проверки считаются `missing`. У1 передаёт `not_configured`, когда есть явный признак отсутствия настройки. Выполненными считаются только `success` и `failed`. Общий статус pipeline на отдельные проверки не распространяется.
+- **Учитываемые треды.** `individual_note=True` всегда увеличивает `excluded`. Для остальных тредов учитываются заметки с `system=False` и `resolvable=True`. Если их нет, тред исключается. Если хотя бы одна из них открыта, весь тред считается неразрешённым. Тред с единственной подходящей заметкой учитывается при `individual_note=False`. Порядок заметок и число ответов на вес треда не влияют.
+- **Самостоятельность и известность resolver.** `self` требует однозначного известного resolver и совпадения с известным автором MR. `other` означает однозначного известного resolver без подтверждённого `self`, в том числе при `author_id=None`. Пропущенный resolver хотя бы у одной учитываемой заметки или разные resolver дают `unknown`. Все разрешённые треды входят в знаменатель E5. `self + other` соответствует смыслу `resolved_by_known` из PR №10 с предложенным в PR №7 представлением отсутствующего автора. У PR №10 автор MR обязателен. Смысл `other` в случае отсутствующего автора описывает известность resolver, он не подтверждает различие двух известных людей. [PR №7](https://github.com/maksim405byte/ai-code-share-uc4/pull/7) · [PR №10](https://github.com/maksim405byte/ai-code-share-uc4/pull/10)
+- **Атрибуция.** Треды и проверки наследуют разрезы автора и проекта MR. Ядро сравнивает переданные числовые ID как есть. У MR без автора тип равен `unknown`, роль отсутствует. У известного автора без явного типа сохраняются ID и роль.
+- **Pipeline.** Чистое ядро принимает максимум один итоговый результат на MR. Запись pipeline может отсутствовать, тогда все три проверки считаются `missing`. `None`, `skipped`, `canceled`, `running`, `pending` и `unknown` нормализуются в `missing`. `not_configured` остаётся отдельной категорией. Выполненными считаются только `success` и `failed`. Неконтрактные статусы отдельной проверки вызывают `ValueError`. Общий статус pipeline на отдельные проверки не распространяется.
 
 Имена полей исходной выгрузки с одним `mr_iid` следует сопоставить с полным ключом MR на стороне У1. Публичный формат ядра использует полный ключ и сохраняет дроби и покрытие для вывода в У3.
+
+## Чтение снимка SQLite для У3
+
+`core.effectiveness_repository.SQLiteEffectivenessRepository(path: str | Path).read_snapshot() -> EffectivenessSnapshot` читает базу в одной read-only транзакции. Снимок содержит кортежи `mrs`, `discussions`, `pipelines`. Адаптер рассчитан на предложенную схему из PR №10. Он читает `v_mr_facts`, `v_thread_facts`, `discussion_notes`, `actors` и `v_pipeline_facts`. В `discussions` сохраняются пустые и исключённые треды с исходными заметками. В `pipelines` передаются фактические запуски, выбранные `v_pipeline_facts` по последнему `run_seq`. MR без запуска остаётся в `mrs`. Отсутствие нужной таблицы, представления или колонки даёт `ValueError` с указанием элемента контракта. Ошибка открытия файла приходит из SQLite.
+
+Проверка известности resolver основана на `actors`. ID вне справочника и записи с `classification_basis=default:missing_author` из предложения PR №7 соответствуют `None`. Для совместимости с PR №7 адаптер также превращает подтверждённую служебную запись автора MR в `None`. Известный ID с категорией `unknown` сохраняется, в том числе ID `0` при обычном основании классификации. У3 передаёт `None` в фильтре `author_ids`, чтобы выбрать MR без автора.
+
+```python
+from core.effectiveness import compute_effectiveness
+from core.effectiveness_repository import SQLiteEffectivenessRepository
+
+snapshot = SQLiteEffectivenessRepository("data/ai_share.db").read_snapshot()
+report = compute_effectiveness(
+    snapshot.mrs, discussions=snapshot.discussions, pipelines=snapshot.pipelines, group_by="actor_type",
+)
+```
 
 ## Интегральная оценка и профили ролей
 
@@ -218,7 +235,7 @@ def compare_agent_effectiveness(
     profile: ScoringProfile,
     discussions: Iterable[DiscussionThread] = (),
     pipelines: Iterable[PipelineResult] = (),
-    scope: EffectivenessScope = EffectivenessScope(),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
 ) -> AgentComparison: ...
 ```
 
@@ -236,10 +253,10 @@ def compare_agent_effectiveness(
 |---|---|
 | E1–E3 | 1 при наличии MR. Состояние и признак релиза определены для каждого нормализованного MR. |
 | E4 | Учитываемые треды / все переданные треды, включая исключённые. Это доля использованных наблюдений в снимке. |
-| E5 | Треды с известным автором MR и однозначным известным resolver (`self + other`) / все разрешённые треды. |
+| E5 | Треды с однозначным известным resolver (`self + other`) / все разрешённые треды. |
 | E6–E8 | Выполненные проверки (`success + failed`) / все MR в срезе. `missing` и `not_configured` уменьшают покрытие и видны раздельно в счётчиках. |
 
-При нулевой базе покрытия `coverage_ratio` равен `null`. При нарушении условия для любой метрики с положительным весом итог и вклады всех метрик с положительным весом равны `null`. Нулевой вес даёт вклад 0. Вес каждой метрики сохраняется. В `reasons` записи `min_denominator`, `no_covered_observations` и `min_coverage` содержат фактическое (`actual`) и требуемое (`required`) значения. Например, если E6 выполнен в 2 из 4 MR и порог равен 0,60, E6 получит `min_coverage` с фактическим покрытием 0,50 и итог будет `null`.
+При нулевой базе покрытия `coverage_ratio` равен `null`. Если база есть и покрытие равно 0, активная метрика получает `no_covered_observations`, даже при нулевом знаменателе. В результате `min_denominator` содержит применённый порог `max(1, configured_min_denominator)`, в том числе для отключённой метрики. При нарушении условия для любой метрики с положительным весом итог и вклады всех метрик с положительным весом равны `null`. Нулевой вес даёт вклад 0 и пустой список причин. В `reasons` записи `min_denominator`, `no_covered_observations` и `min_coverage` содержат фактическое (`actual`) и требуемое (`required`) значения. Например, если E6 выполнен в 2 из 4 MR и порог равен 0,60, E6 получит `min_coverage` с фактическим покрытием 0,50 и итог будет `null`.
 
 Если при достаточном знаменателе отсутствует исходное значение метрики, причина `missing_value` также блокирует оценку. Для неё оба числовых поля причины равны `null`.
 
@@ -252,5 +269,5 @@ def compare_agent_effectiveness(
 ### Что согласовать при интеграции
 
 - У2 и У3 согласуют окончательные веса, минимальные знаменатели, пороги покрытия и политику выбора профиля для агента со сменившейся ролью.
-- У1 согласует с У3 преобразование служебных записей в `None`, полноту снимка обсуждений и выбор итогового pipeline при перезапусках. Для порогов E4 и E6–E8 нужно подтвердить базы покрытия, включая учёт исключённых тредов и явно ненастроенных проверок.
+- У1 и У3 подтверждают совместное применение предложений PR №7 и №10, в том числе известность resolver при отсутствующем авторе MR и исключение служебного resolver. Для порогов E4 и E6–E8 нужно подтвердить полноту снимка и базы покрытия, включая учёт исключённых тредов и явно ненастроенных проверок.
 - У3 согласует формат передачи ID и конфигурации, правила округления при отображении и публикацию версии черновой схемы.

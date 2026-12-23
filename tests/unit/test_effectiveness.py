@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -12,8 +12,7 @@ from core.effectiveness_models import (
     PipelineResult,
 )
 
-
-START = datetime(2026, 3, 1, tzinfo=timezone.utc)
+START = datetime(2026, 3, 1, tzinfo=UTC)
 END = START + timedelta(days=1)
 
 
@@ -58,9 +57,9 @@ def test_scope_uses_created_at_in_utc_and_combines_filters():
         project_ids=(1, 2), author_ids=(5, 6), actor_types=("ai_agent",), roles=("QA",),
     )
     report = compute_effectiveness(mrs, scope=scope, group_by="author")
-    assert mrs[0].created_at.tzinfo is timezone.utc
-    assert scope.created_from.tzinfo is timezone.utc
-    assert scope.created_to.tzinfo is timezone.utc
+    assert mrs[0].created_at.tzinfo is UTC
+    assert scope.created_from.tzinfo is UTC
+    assert scope.created_to.tzinfo is UTC
     assert report["totals"]["mr_count"] == 1
     assert [group["key"] for group in report["groups"]] == [5]
     assert report["totals"]["metrics"]["E1"]["value"] == 0
@@ -133,7 +132,7 @@ def test_unknown_author_is_not_a_known_actor_or_self_resolver():
     assert unknown["mr_count"] == 2
     assert unknown["metrics"]["E5"] == {
         "numerator": 1, "denominator": 3, "value": 1 / 3,
-        "coverage": {"self": 1, "other": 0, "unknown": 2},
+        "coverage": {"self": 1, "other": 1, "unknown": 1},
     }
 
     only_missing = compute_effectiveness(
@@ -198,9 +197,9 @@ def test_group_and_slice_ratios_use_summed_counts(group_by, keys):
     ]
     discussions = [
         DiscussionThread(mrs[0].key, "one", (DiscussionNote(False, True, True, 5),)),
-        DiscussionThread(mrs[1].key, "one", (DiscussionNote(False, True, True, 5),)),
         DiscussionThread(mrs[1].key, "two", (DiscussionNote(False, True, True, 5),)),
-        DiscussionThread(mrs[2].key, "one", (DiscussionNote(False, True, False),)),
+        DiscussionThread(mrs[1].key, "three", (DiscussionNote(False, True, True, 5),)),
+        DiscussionThread(mrs[2].key, "four", (DiscussionNote(False, True, False),)),
     ]
     pipelines = [
         PipelineResult(mrs[0].key, lint="success", sast="success"),
@@ -241,7 +240,7 @@ def test_rejects_invalid_mr(state, created_at, release_tag):
 
 def test_invalid_status_and_grouping_fail_explicitly():
     with pytest.raises(ValueError, match="Unknown lint status"):
-        PipelineResult((1, 1), lint="skipped")
+        PipelineResult((1, 1), lint="manual")
     with pytest.raises(ValueError, match="Unknown grouping"):
         compute_effectiveness([], group_by="release")
 
