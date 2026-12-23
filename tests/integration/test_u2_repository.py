@@ -24,7 +24,7 @@ MINI_SOURCE = Path(__file__).resolve().parents[1] / "fixtures" / "mini.json"
 
 @pytest.fixture(scope="module")
 def loaded_db(tmp_path_factory):
-    path = tmp_path_factory.mktemp("u2-repository") / "uc-4 #?.db"
+    path = tmp_path_factory.mktemp("u2-repository") / "uc-4-test.db"
     load(DEFAULT_SOURCE, path, report_path=None)
     return path
 

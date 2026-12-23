@@ -1,0 +1,1831 @@
+{
+  "reference_version": "uc3-reference-1.0",
+  "source_file": "data/raw/dataset_case_effectiveness_2.json",
+  "source_sha256": "2402aaa78abf80ef9777224a149d6dd4fc16ae5923bf19e3675001c7869010c5",
+  "totals": {
+    "merge_requests": 260,
+    "eligible_threads": 962,
+    "excluded_discussions": 26,
+    "pipelines": 241
+  },
+  "groups": {
+    "ai_agent": {
+      "mr_total": 177,
+      "merged": 90,
+      "closed": 43,
+      "opened": 44,
+      "release": 80,
+      "threads": 629,
+      "resolved_threads": 328,
+      "unresolved_threads": 301,
+      "self_resolved_threads": 64,
+      "lint_success": 80,
+      "lint_failed": 22,
+      "lint_not_configured": 63,
+      "lint_missing": 12,
+      "tests_success": 78,
+      "tests_failed": 35,
+      "tests_not_configured": 52,
+      "tests_missing": 12,
+      "sast_success": 62,
+      "sast_failed": 0,
+      "sast_not_configured": 103,
+      "sast_missing": 12,
+      "metrics": {
+        "E1": {
+          "numerator": 90,
+          "denominator": 177,
+          "value": 50.84745763
+        },
+        "E2": {
+          "numerator": 80,
+          "denominator": 177,
+          "value": 45.19774011
+        },
+        "E3": {
+          "numerator": 43,
+          "denominator": 177,
+          "value": 24.29378531
+        },
+        "E4": {
+          "numerator": 301,
+          "denominator": 629,
+          "value": 47.85373609
+        },
+        "E5": {
+          "numerator": 64,
+          "denominator": 328,
+          "value": 19.51219512
+        },
+        "E6": {
+          "numerator": 80,
+          "denominator": 102,
+          "value": 78.43137255
+        },
+        "E7": {
+          "numerator": 78,
+          "denominator": 113,
+          "value": 69.02654867
+        },
+        "E8": {
+          "numerator": 62,
+          "denominator": 62,
+          "value": 100.0
+        }
+      },
+      "score": {
+        "value": 53.46101475,
+        "contributions": {
+          "E1": 7.6271186445,
+          "E2": 4.519774010999999,
+          "E3": 3.7853107345,
+          "E4": 10.429252782,
+          "E5": 3.9024390240000004,
+          "E6": 7.843137255,
+          "E7": 10.3539823005,
+          "E8": 5.0
+        },
+        "weights": {
+          "E1": 15,
+          "E2": 10,
+          "E3": 5,
+          "E4": 20,
+          "E5": 20,
+          "E6": 10,
+          "E7": 15,
+          "E8": 5
+        }
+      }
+    },
+    "human": {
+      "mr_total": 74,
+      "merged": 34,
+      "closed": 20,
+      "opened": 20,
+      "release": 31,
+      "threads": 296,
+      "resolved_threads": 180,
+      "unresolved_threads": 116,
+      "self_resolved_threads": 68,
+      "lint_success": 39,
+      "lint_failed": 7,
+      "lint_not_configured": 22,
+      "lint_missing": 6,
+      "tests_success": 34,
+      "tests_failed": 21,
+      "tests_not_configured": 13,
+      "tests_missing": 6,
+      "sast_success": 24,
+      "sast_failed": 0,
+      "sast_not_configured": 44,
+      "sast_missing": 6,
+      "metrics": {
+        "E1": {
+          "numerator": 34,
+          "denominator": 74,
+          "value": 45.94594595
+        },
+        "E2": {
+          "numerator": 31,
+          "denominator": 74,
+          "value": 41.89189189
+        },
+        "E3": {
+          "numerator": 20,
+          "denominator": 74,
+          "value": 27.02702703
+        },
+        "E4": {
+          "numerator": 116,
+          "denominator": 296,
+          "value": 39.18918919
+        },
+        "E5": {
+          "numerator": 68,
+          "denominator": 180,
+          "value": 37.77777778
+        },
+        "E6": {
+          "numerator": 39,
+          "denominator": 46,
+          "value": 84.7826087
+        },
+        "E7": {
+          "numerator": 34,
+          "denominator": 55,
+          "value": 61.81818182
+        },
+        "E8": {
+          "numerator": 24,
+          "denominator": 24,
+          "value": 100.0
+        }
+      },
+      "score": {
+        "value": 57.19843559,
+        "contributions": {
+          "E1": 6.8918918925,
+          "E2": 4.189189189,
+          "E3": 3.6486486485,
+          "E4": 12.162162162,
+          "E5": 7.555555556000001,
+          "E6": 8.47826087,
+          "E7": 9.272727273000001,
+          "E8": 5.0
+        },
+        "weights": {
+          "E1": 15,
+          "E2": 10,
+          "E3": 5,
+          "E4": 20,
+          "E5": 20,
+          "E6": 10,
+          "E7": 15,
+          "E8": 5
+        }
+      }
+    },
+    "unknown": {
+      "mr_total": 9,
+      "merged": 2,
+      "closed": 2,
+      "opened": 5,
+      "release": 2,
+      "threads": 37,
+      "resolved_threads": 21,
+      "unresolved_threads": 16,
+      "self_resolved_threads": 3,
+      "lint_success": 5,
+      "lint_failed": 1,
+      "lint_not_configured": 2,
+      "lint_missing": 1,
+      "tests_success": 4,
+      "tests_failed": 2,
+      "tests_not_configured": 2,
+      "tests_missing": 1,
+      "sast_success": 5,
+      "sast_failed": 0,
+      "sast_not_configured": 3,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E2": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E3": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E4": {
+          "numerator": 16,
+          "denominator": 37,
+          "value": 43.24324324
+        },
+        "E5": {
+          "numerator": 3,
+          "denominator": 21,
+          "value": 14.28571429
+        },
+        "E6": {
+          "numerator": 5,
+          "denominator": 6,
+          "value": 83.33333333
+        },
+        "E7": {
+          "numerator": 4,
+          "denominator": 6,
+          "value": 66.66666667
+        },
+        "E8": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 100.0
+        }
+      },
+      "score": {
+        "value": 46.98627199,
+        "contributions": {
+          "E1": 3.333333333,
+          "E2": 2.2222222219999996,
+          "E3": 3.8888888890000004,
+          "E4": 11.351351352000002,
+          "E5": 2.8571428579999996,
+          "E6": 8.333333333,
+          "E7": 10.0000000005,
+          "E8": 5.0
+        },
+        "weights": {
+          "E1": 15,
+          "E2": 10,
+          "E3": 5,
+          "E4": 20,
+          "E5": 20,
+          "E6": 10,
+          "E7": 15,
+          "E8": 5
+        }
+      }
+    }
+  },
+  "actors": [
+    {
+      "actor_type": "ai_agent",
+      "actor_id": 5,
+      "username": "ai-planner-bot",
+      "role": "Planner",
+      "mr_total": 34,
+      "merged": 19,
+      "closed": 7,
+      "opened": 8,
+      "release": 15,
+      "threads": 128,
+      "resolved_threads": 66,
+      "unresolved_threads": 62,
+      "self_resolved_threads": 9,
+      "lint_success": 14,
+      "lint_failed": 9,
+      "lint_not_configured": 10,
+      "lint_missing": 1,
+      "tests_success": 18,
+      "tests_failed": 5,
+      "tests_not_configured": 10,
+      "tests_missing": 1,
+      "sast_success": 11,
+      "sast_failed": 0,
+      "sast_not_configured": 22,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 34,
+          "value": 55.88235294
+        },
+        "E2": {
+          "numerator": 15,
+          "denominator": 34,
+          "value": 44.11764706
+        },
+        "E3": {
+          "numerator": 7,
+          "denominator": 34,
+          "value": 20.58823529
+        },
+        "E4": {
+          "numerator": 62,
+          "denominator": 128,
+          "value": 48.4375
+        },
+        "E5": {
+          "numerator": 9,
+          "denominator": 66,
+          "value": 13.63636364
+        },
+        "E6": {
+          "numerator": 14,
+          "denominator": 23,
+          "value": 60.86956522
+        },
+        "E7": {
+          "numerator": 18,
+          "denominator": 23,
+          "value": 78.26086957
+        },
+        "E8": {
+          "numerator": 11,
+          "denominator": 11,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "ai_agent",
+      "actor_id": 6,
+      "username": "ai-backend-bot",
+      "role": "Backend",
+      "mr_total": 32,
+      "merged": 12,
+      "closed": 8,
+      "opened": 12,
+      "release": 12,
+      "threads": 122,
+      "resolved_threads": 64,
+      "unresolved_threads": 58,
+      "self_resolved_threads": 18,
+      "lint_success": 10,
+      "lint_failed": 6,
+      "lint_not_configured": 14,
+      "lint_missing": 2,
+      "tests_success": 16,
+      "tests_failed": 6,
+      "tests_not_configured": 8,
+      "tests_missing": 2,
+      "sast_success": 13,
+      "sast_failed": 0,
+      "sast_not_configured": 17,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 12,
+          "denominator": 32,
+          "value": 37.5
+        },
+        "E2": {
+          "numerator": 12,
+          "denominator": 32,
+          "value": 37.5
+        },
+        "E3": {
+          "numerator": 8,
+          "denominator": 32,
+          "value": 25.0
+        },
+        "E4": {
+          "numerator": 58,
+          "denominator": 122,
+          "value": 47.54098361
+        },
+        "E5": {
+          "numerator": 18,
+          "denominator": 64,
+          "value": 28.125
+        },
+        "E6": {
+          "numerator": 10,
+          "denominator": 16,
+          "value": 62.5
+        },
+        "E7": {
+          "numerator": 16,
+          "denominator": 22,
+          "value": 72.72727273
+        },
+        "E8": {
+          "numerator": 13,
+          "denominator": 13,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "ai_agent",
+      "actor_id": 7,
+      "username": "ai-frontend-bot",
+      "role": "Frontend",
+      "mr_total": 44,
+      "merged": 21,
+      "closed": 11,
+      "opened": 12,
+      "release": 20,
+      "threads": 132,
+      "resolved_threads": 71,
+      "unresolved_threads": 61,
+      "self_resolved_threads": 11,
+      "lint_success": 21,
+      "lint_failed": 3,
+      "lint_not_configured": 16,
+      "lint_missing": 4,
+      "tests_success": 11,
+      "tests_failed": 12,
+      "tests_not_configured": 17,
+      "tests_missing": 4,
+      "sast_success": 15,
+      "sast_failed": 0,
+      "sast_not_configured": 25,
+      "sast_missing": 4,
+      "metrics": {
+        "E1": {
+          "numerator": 21,
+          "denominator": 44,
+          "value": 47.72727273
+        },
+        "E2": {
+          "numerator": 20,
+          "denominator": 44,
+          "value": 45.45454545
+        },
+        "E3": {
+          "numerator": 11,
+          "denominator": 44,
+          "value": 25.0
+        },
+        "E4": {
+          "numerator": 61,
+          "denominator": 132,
+          "value": 46.21212121
+        },
+        "E5": {
+          "numerator": 11,
+          "denominator": 71,
+          "value": 15.49295775
+        },
+        "E6": {
+          "numerator": 21,
+          "denominator": 24,
+          "value": 87.5
+        },
+        "E7": {
+          "numerator": 11,
+          "denominator": 23,
+          "value": 47.82608696
+        },
+        "E8": {
+          "numerator": 15,
+          "denominator": 15,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "ai_agent",
+      "actor_id": 8,
+      "username": "ai-qa-bot",
+      "role": "QA",
+      "mr_total": 34,
+      "merged": 19,
+      "closed": 9,
+      "opened": 6,
+      "release": 18,
+      "threads": 112,
+      "resolved_threads": 57,
+      "unresolved_threads": 55,
+      "self_resolved_threads": 17,
+      "lint_success": 15,
+      "lint_failed": 3,
+      "lint_not_configured": 14,
+      "lint_missing": 2,
+      "tests_success": 18,
+      "tests_failed": 5,
+      "tests_not_configured": 9,
+      "tests_missing": 2,
+      "sast_success": 10,
+      "sast_failed": 0,
+      "sast_not_configured": 22,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 34,
+          "value": 55.88235294
+        },
+        "E2": {
+          "numerator": 18,
+          "denominator": 34,
+          "value": 52.94117647
+        },
+        "E3": {
+          "numerator": 9,
+          "denominator": 34,
+          "value": 26.47058824
+        },
+        "E4": {
+          "numerator": 55,
+          "denominator": 112,
+          "value": 49.10714286
+        },
+        "E5": {
+          "numerator": 17,
+          "denominator": 57,
+          "value": 29.8245614
+        },
+        "E6": {
+          "numerator": 15,
+          "denominator": 18,
+          "value": 83.33333333
+        },
+        "E7": {
+          "numerator": 18,
+          "denominator": 23,
+          "value": 78.26086957
+        },
+        "E8": {
+          "numerator": 10,
+          "denominator": 10,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "ai_agent",
+      "actor_id": 9,
+      "username": "ai-devops-bot",
+      "role": "DevOps",
+      "mr_total": 33,
+      "merged": 19,
+      "closed": 8,
+      "opened": 6,
+      "release": 15,
+      "threads": 135,
+      "resolved_threads": 70,
+      "unresolved_threads": 65,
+      "self_resolved_threads": 9,
+      "lint_success": 20,
+      "lint_failed": 1,
+      "lint_not_configured": 9,
+      "lint_missing": 3,
+      "tests_success": 15,
+      "tests_failed": 7,
+      "tests_not_configured": 8,
+      "tests_missing": 3,
+      "sast_success": 13,
+      "sast_failed": 0,
+      "sast_not_configured": 17,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 33,
+          "value": 57.57575758
+        },
+        "E2": {
+          "numerator": 15,
+          "denominator": 33,
+          "value": 45.45454545
+        },
+        "E3": {
+          "numerator": 8,
+          "denominator": 33,
+          "value": 24.24242424
+        },
+        "E4": {
+          "numerator": 65,
+          "denominator": 135,
+          "value": 48.14814815
+        },
+        "E5": {
+          "numerator": 9,
+          "denominator": 70,
+          "value": 12.85714286
+        },
+        "E6": {
+          "numerator": 20,
+          "denominator": 21,
+          "value": 95.23809524
+        },
+        "E7": {
+          "numerator": 15,
+          "denominator": 22,
+          "value": 68.18181818
+        },
+        "E8": {
+          "numerator": 13,
+          "denominator": 13,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "human",
+      "actor_id": 1,
+      "username": "ivan.petrov",
+      "role": "Product Owner",
+      "mr_total": 21,
+      "merged": 10,
+      "closed": 2,
+      "opened": 9,
+      "release": 8,
+      "threads": 73,
+      "resolved_threads": 47,
+      "unresolved_threads": 26,
+      "self_resolved_threads": 13,
+      "lint_success": 10,
+      "lint_failed": 3,
+      "lint_not_configured": 7,
+      "lint_missing": 1,
+      "tests_success": 12,
+      "tests_failed": 5,
+      "tests_not_configured": 3,
+      "tests_missing": 1,
+      "sast_success": 4,
+      "sast_failed": 0,
+      "sast_not_configured": 16,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 10,
+          "denominator": 21,
+          "value": 47.61904762
+        },
+        "E2": {
+          "numerator": 8,
+          "denominator": 21,
+          "value": 38.0952381
+        },
+        "E3": {
+          "numerator": 2,
+          "denominator": 21,
+          "value": 9.52380952
+        },
+        "E4": {
+          "numerator": 26,
+          "denominator": 73,
+          "value": 35.61643836
+        },
+        "E5": {
+          "numerator": 13,
+          "denominator": 47,
+          "value": 27.65957447
+        },
+        "E6": {
+          "numerator": 10,
+          "denominator": 13,
+          "value": 76.92307692
+        },
+        "E7": {
+          "numerator": 12,
+          "denominator": 17,
+          "value": 70.58823529
+        },
+        "E8": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "human",
+      "actor_id": 2,
+      "username": "maria.sidorova",
+      "role": "Reviewer",
+      "mr_total": 16,
+      "merged": 8,
+      "closed": 7,
+      "opened": 1,
+      "release": 7,
+      "threads": 73,
+      "resolved_threads": 44,
+      "unresolved_threads": 29,
+      "self_resolved_threads": 19,
+      "lint_success": 7,
+      "lint_failed": 2,
+      "lint_not_configured": 5,
+      "lint_missing": 2,
+      "tests_success": 9,
+      "tests_failed": 2,
+      "tests_not_configured": 3,
+      "tests_missing": 2,
+      "sast_success": 6,
+      "sast_failed": 0,
+      "sast_not_configured": 8,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 8,
+          "denominator": 16,
+          "value": 50.0
+        },
+        "E2": {
+          "numerator": 7,
+          "denominator": 16,
+          "value": 43.75
+        },
+        "E3": {
+          "numerator": 7,
+          "denominator": 16,
+          "value": 43.75
+        },
+        "E4": {
+          "numerator": 29,
+          "denominator": 73,
+          "value": 39.7260274
+        },
+        "E5": {
+          "numerator": 19,
+          "denominator": 44,
+          "value": 43.18181818
+        },
+        "E6": {
+          "numerator": 7,
+          "denominator": 9,
+          "value": 77.77777778
+        },
+        "E7": {
+          "numerator": 9,
+          "denominator": 11,
+          "value": 81.81818182
+        },
+        "E8": {
+          "numerator": 6,
+          "denominator": 6,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "human",
+      "actor_id": 3,
+      "username": "dmitry.volkov",
+      "role": "Developer",
+      "mr_total": 15,
+      "merged": 7,
+      "closed": 7,
+      "opened": 1,
+      "release": 7,
+      "threads": 65,
+      "resolved_threads": 44,
+      "unresolved_threads": 21,
+      "self_resolved_threads": 18,
+      "lint_success": 8,
+      "lint_failed": 1,
+      "lint_not_configured": 6,
+      "lint_missing": 0,
+      "tests_success": 6,
+      "tests_failed": 6,
+      "tests_not_configured": 3,
+      "tests_missing": 0,
+      "sast_success": 8,
+      "sast_failed": 0,
+      "sast_not_configured": 7,
+      "sast_missing": 0,
+      "metrics": {
+        "E1": {
+          "numerator": 7,
+          "denominator": 15,
+          "value": 46.66666667
+        },
+        "E2": {
+          "numerator": 7,
+          "denominator": 15,
+          "value": 46.66666667
+        },
+        "E3": {
+          "numerator": 7,
+          "denominator": 15,
+          "value": 46.66666667
+        },
+        "E4": {
+          "numerator": 21,
+          "denominator": 65,
+          "value": 32.30769231
+        },
+        "E5": {
+          "numerator": 18,
+          "denominator": 44,
+          "value": 40.90909091
+        },
+        "E6": {
+          "numerator": 8,
+          "denominator": 9,
+          "value": 88.88888889
+        },
+        "E7": {
+          "numerator": 6,
+          "denominator": 12,
+          "value": 50.0
+        },
+        "E8": {
+          "numerator": 8,
+          "denominator": 8,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "human",
+      "actor_id": 4,
+      "username": "elena.smirnova",
+      "role": "Developer",
+      "mr_total": 22,
+      "merged": 9,
+      "closed": 4,
+      "opened": 9,
+      "release": 9,
+      "threads": 85,
+      "resolved_threads": 45,
+      "unresolved_threads": 40,
+      "self_resolved_threads": 18,
+      "lint_success": 14,
+      "lint_failed": 1,
+      "lint_not_configured": 4,
+      "lint_missing": 3,
+      "tests_success": 7,
+      "tests_failed": 8,
+      "tests_not_configured": 4,
+      "tests_missing": 3,
+      "sast_success": 6,
+      "sast_failed": 0,
+      "sast_not_configured": 13,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 9,
+          "denominator": 22,
+          "value": 40.90909091
+        },
+        "E2": {
+          "numerator": 9,
+          "denominator": 22,
+          "value": 40.90909091
+        },
+        "E3": {
+          "numerator": 4,
+          "denominator": 22,
+          "value": 18.18181818
+        },
+        "E4": {
+          "numerator": 40,
+          "denominator": 85,
+          "value": 47.05882353
+        },
+        "E5": {
+          "numerator": 18,
+          "denominator": 45,
+          "value": 40.0
+        },
+        "E6": {
+          "numerator": 14,
+          "denominator": 15,
+          "value": 93.33333333
+        },
+        "E7": {
+          "numerator": 7,
+          "denominator": 15,
+          "value": 46.66666667
+        },
+        "E8": {
+          "numerator": 6,
+          "denominator": 6,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "actor_type": "unknown",
+      "actor_id": 10,
+      "username": "ci-runner",
+      "role": null,
+      "mr_total": 9,
+      "merged": 2,
+      "closed": 2,
+      "opened": 5,
+      "release": 2,
+      "threads": 37,
+      "resolved_threads": 21,
+      "unresolved_threads": 16,
+      "self_resolved_threads": 3,
+      "lint_success": 5,
+      "lint_failed": 1,
+      "lint_not_configured": 2,
+      "lint_missing": 1,
+      "tests_success": 4,
+      "tests_failed": 2,
+      "tests_not_configured": 2,
+      "tests_missing": 1,
+      "sast_success": 5,
+      "sast_failed": 0,
+      "sast_not_configured": 3,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E2": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E3": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E4": {
+          "numerator": 16,
+          "denominator": 37,
+          "value": 43.24324324
+        },
+        "E5": {
+          "numerator": 3,
+          "denominator": 21,
+          "value": 14.28571429
+        },
+        "E6": {
+          "numerator": 5,
+          "denominator": 6,
+          "value": 83.33333333
+        },
+        "E7": {
+          "numerator": 4,
+          "denominator": 6,
+          "value": 66.66666667
+        },
+        "E8": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 100.0
+        }
+      }
+    }
+  ],
+  "roles": [
+    {
+      "role": "Backend",
+      "mr_total": 32,
+      "merged": 12,
+      "closed": 8,
+      "opened": 12,
+      "release": 12,
+      "threads": 122,
+      "resolved_threads": 64,
+      "unresolved_threads": 58,
+      "self_resolved_threads": 18,
+      "lint_success": 10,
+      "lint_failed": 6,
+      "lint_not_configured": 14,
+      "lint_missing": 2,
+      "tests_success": 16,
+      "tests_failed": 6,
+      "tests_not_configured": 8,
+      "tests_missing": 2,
+      "sast_success": 13,
+      "sast_failed": 0,
+      "sast_not_configured": 17,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 12,
+          "denominator": 32,
+          "value": 37.5
+        },
+        "E2": {
+          "numerator": 12,
+          "denominator": 32,
+          "value": 37.5
+        },
+        "E3": {
+          "numerator": 8,
+          "denominator": 32,
+          "value": 25.0
+        },
+        "E4": {
+          "numerator": 58,
+          "denominator": 122,
+          "value": 47.54098361
+        },
+        "E5": {
+          "numerator": 18,
+          "denominator": 64,
+          "value": 28.125
+        },
+        "E6": {
+          "numerator": 10,
+          "denominator": 16,
+          "value": 62.5
+        },
+        "E7": {
+          "numerator": 16,
+          "denominator": 22,
+          "value": 72.72727273
+        },
+        "E8": {
+          "numerator": 13,
+          "denominator": 13,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "DevOps",
+      "mr_total": 33,
+      "merged": 19,
+      "closed": 8,
+      "opened": 6,
+      "release": 15,
+      "threads": 135,
+      "resolved_threads": 70,
+      "unresolved_threads": 65,
+      "self_resolved_threads": 9,
+      "lint_success": 20,
+      "lint_failed": 1,
+      "lint_not_configured": 9,
+      "lint_missing": 3,
+      "tests_success": 15,
+      "tests_failed": 7,
+      "tests_not_configured": 8,
+      "tests_missing": 3,
+      "sast_success": 13,
+      "sast_failed": 0,
+      "sast_not_configured": 17,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 33,
+          "value": 57.57575758
+        },
+        "E2": {
+          "numerator": 15,
+          "denominator": 33,
+          "value": 45.45454545
+        },
+        "E3": {
+          "numerator": 8,
+          "denominator": 33,
+          "value": 24.24242424
+        },
+        "E4": {
+          "numerator": 65,
+          "denominator": 135,
+          "value": 48.14814815
+        },
+        "E5": {
+          "numerator": 9,
+          "denominator": 70,
+          "value": 12.85714286
+        },
+        "E6": {
+          "numerator": 20,
+          "denominator": 21,
+          "value": 95.23809524
+        },
+        "E7": {
+          "numerator": 15,
+          "denominator": 22,
+          "value": 68.18181818
+        },
+        "E8": {
+          "numerator": 13,
+          "denominator": 13,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "Developer",
+      "mr_total": 37,
+      "merged": 16,
+      "closed": 11,
+      "opened": 10,
+      "release": 16,
+      "threads": 150,
+      "resolved_threads": 89,
+      "unresolved_threads": 61,
+      "self_resolved_threads": 36,
+      "lint_success": 22,
+      "lint_failed": 2,
+      "lint_not_configured": 10,
+      "lint_missing": 3,
+      "tests_success": 13,
+      "tests_failed": 14,
+      "tests_not_configured": 7,
+      "tests_missing": 3,
+      "sast_success": 14,
+      "sast_failed": 0,
+      "sast_not_configured": 20,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 16,
+          "denominator": 37,
+          "value": 43.24324324
+        },
+        "E2": {
+          "numerator": 16,
+          "denominator": 37,
+          "value": 43.24324324
+        },
+        "E3": {
+          "numerator": 11,
+          "denominator": 37,
+          "value": 29.72972973
+        },
+        "E4": {
+          "numerator": 61,
+          "denominator": 150,
+          "value": 40.66666667
+        },
+        "E5": {
+          "numerator": 36,
+          "denominator": 89,
+          "value": 40.4494382
+        },
+        "E6": {
+          "numerator": 22,
+          "denominator": 24,
+          "value": 91.66666667
+        },
+        "E7": {
+          "numerator": 13,
+          "denominator": 27,
+          "value": 48.14814815
+        },
+        "E8": {
+          "numerator": 14,
+          "denominator": 14,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "Frontend",
+      "mr_total": 44,
+      "merged": 21,
+      "closed": 11,
+      "opened": 12,
+      "release": 20,
+      "threads": 132,
+      "resolved_threads": 71,
+      "unresolved_threads": 61,
+      "self_resolved_threads": 11,
+      "lint_success": 21,
+      "lint_failed": 3,
+      "lint_not_configured": 16,
+      "lint_missing": 4,
+      "tests_success": 11,
+      "tests_failed": 12,
+      "tests_not_configured": 17,
+      "tests_missing": 4,
+      "sast_success": 15,
+      "sast_failed": 0,
+      "sast_not_configured": 25,
+      "sast_missing": 4,
+      "metrics": {
+        "E1": {
+          "numerator": 21,
+          "denominator": 44,
+          "value": 47.72727273
+        },
+        "E2": {
+          "numerator": 20,
+          "denominator": 44,
+          "value": 45.45454545
+        },
+        "E3": {
+          "numerator": 11,
+          "denominator": 44,
+          "value": 25.0
+        },
+        "E4": {
+          "numerator": 61,
+          "denominator": 132,
+          "value": 46.21212121
+        },
+        "E5": {
+          "numerator": 11,
+          "denominator": 71,
+          "value": 15.49295775
+        },
+        "E6": {
+          "numerator": 21,
+          "denominator": 24,
+          "value": 87.5
+        },
+        "E7": {
+          "numerator": 11,
+          "denominator": 23,
+          "value": 47.82608696
+        },
+        "E8": {
+          "numerator": 15,
+          "denominator": 15,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "Planner",
+      "mr_total": 34,
+      "merged": 19,
+      "closed": 7,
+      "opened": 8,
+      "release": 15,
+      "threads": 128,
+      "resolved_threads": 66,
+      "unresolved_threads": 62,
+      "self_resolved_threads": 9,
+      "lint_success": 14,
+      "lint_failed": 9,
+      "lint_not_configured": 10,
+      "lint_missing": 1,
+      "tests_success": 18,
+      "tests_failed": 5,
+      "tests_not_configured": 10,
+      "tests_missing": 1,
+      "sast_success": 11,
+      "sast_failed": 0,
+      "sast_not_configured": 22,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 34,
+          "value": 55.88235294
+        },
+        "E2": {
+          "numerator": 15,
+          "denominator": 34,
+          "value": 44.11764706
+        },
+        "E3": {
+          "numerator": 7,
+          "denominator": 34,
+          "value": 20.58823529
+        },
+        "E4": {
+          "numerator": 62,
+          "denominator": 128,
+          "value": 48.4375
+        },
+        "E5": {
+          "numerator": 9,
+          "denominator": 66,
+          "value": 13.63636364
+        },
+        "E6": {
+          "numerator": 14,
+          "denominator": 23,
+          "value": 60.86956522
+        },
+        "E7": {
+          "numerator": 18,
+          "denominator": 23,
+          "value": 78.26086957
+        },
+        "E8": {
+          "numerator": 11,
+          "denominator": 11,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "Product Owner",
+      "mr_total": 21,
+      "merged": 10,
+      "closed": 2,
+      "opened": 9,
+      "release": 8,
+      "threads": 73,
+      "resolved_threads": 47,
+      "unresolved_threads": 26,
+      "self_resolved_threads": 13,
+      "lint_success": 10,
+      "lint_failed": 3,
+      "lint_not_configured": 7,
+      "lint_missing": 1,
+      "tests_success": 12,
+      "tests_failed": 5,
+      "tests_not_configured": 3,
+      "tests_missing": 1,
+      "sast_success": 4,
+      "sast_failed": 0,
+      "sast_not_configured": 16,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 10,
+          "denominator": 21,
+          "value": 47.61904762
+        },
+        "E2": {
+          "numerator": 8,
+          "denominator": 21,
+          "value": 38.0952381
+        },
+        "E3": {
+          "numerator": 2,
+          "denominator": 21,
+          "value": 9.52380952
+        },
+        "E4": {
+          "numerator": 26,
+          "denominator": 73,
+          "value": 35.61643836
+        },
+        "E5": {
+          "numerator": 13,
+          "denominator": 47,
+          "value": 27.65957447
+        },
+        "E6": {
+          "numerator": 10,
+          "denominator": 13,
+          "value": 76.92307692
+        },
+        "E7": {
+          "numerator": 12,
+          "denominator": 17,
+          "value": 70.58823529
+        },
+        "E8": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "QA",
+      "mr_total": 34,
+      "merged": 19,
+      "closed": 9,
+      "opened": 6,
+      "release": 18,
+      "threads": 112,
+      "resolved_threads": 57,
+      "unresolved_threads": 55,
+      "self_resolved_threads": 17,
+      "lint_success": 15,
+      "lint_failed": 3,
+      "lint_not_configured": 14,
+      "lint_missing": 2,
+      "tests_success": 18,
+      "tests_failed": 5,
+      "tests_not_configured": 9,
+      "tests_missing": 2,
+      "sast_success": 10,
+      "sast_failed": 0,
+      "sast_not_configured": 22,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 19,
+          "denominator": 34,
+          "value": 55.88235294
+        },
+        "E2": {
+          "numerator": 18,
+          "denominator": 34,
+          "value": 52.94117647
+        },
+        "E3": {
+          "numerator": 9,
+          "denominator": 34,
+          "value": 26.47058824
+        },
+        "E4": {
+          "numerator": 55,
+          "denominator": 112,
+          "value": 49.10714286
+        },
+        "E5": {
+          "numerator": 17,
+          "denominator": 57,
+          "value": 29.8245614
+        },
+        "E6": {
+          "numerator": 15,
+          "denominator": 18,
+          "value": 83.33333333
+        },
+        "E7": {
+          "numerator": 18,
+          "denominator": 23,
+          "value": 78.26086957
+        },
+        "E8": {
+          "numerator": 10,
+          "denominator": 10,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": "Reviewer",
+      "mr_total": 16,
+      "merged": 8,
+      "closed": 7,
+      "opened": 1,
+      "release": 7,
+      "threads": 73,
+      "resolved_threads": 44,
+      "unresolved_threads": 29,
+      "self_resolved_threads": 19,
+      "lint_success": 7,
+      "lint_failed": 2,
+      "lint_not_configured": 5,
+      "lint_missing": 2,
+      "tests_success": 9,
+      "tests_failed": 2,
+      "tests_not_configured": 3,
+      "tests_missing": 2,
+      "sast_success": 6,
+      "sast_failed": 0,
+      "sast_not_configured": 8,
+      "sast_missing": 2,
+      "metrics": {
+        "E1": {
+          "numerator": 8,
+          "denominator": 16,
+          "value": 50.0
+        },
+        "E2": {
+          "numerator": 7,
+          "denominator": 16,
+          "value": 43.75
+        },
+        "E3": {
+          "numerator": 7,
+          "denominator": 16,
+          "value": 43.75
+        },
+        "E4": {
+          "numerator": 29,
+          "denominator": 73,
+          "value": 39.7260274
+        },
+        "E5": {
+          "numerator": 19,
+          "denominator": 44,
+          "value": 43.18181818
+        },
+        "E6": {
+          "numerator": 7,
+          "denominator": 9,
+          "value": 77.77777778
+        },
+        "E7": {
+          "numerator": 9,
+          "denominator": 11,
+          "value": 81.81818182
+        },
+        "E8": {
+          "numerator": 6,
+          "denominator": 6,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "role": null,
+      "mr_total": 9,
+      "merged": 2,
+      "closed": 2,
+      "opened": 5,
+      "release": 2,
+      "threads": 37,
+      "resolved_threads": 21,
+      "unresolved_threads": 16,
+      "self_resolved_threads": 3,
+      "lint_success": 5,
+      "lint_failed": 1,
+      "lint_not_configured": 2,
+      "lint_missing": 1,
+      "tests_success": 4,
+      "tests_failed": 2,
+      "tests_not_configured": 2,
+      "tests_missing": 1,
+      "sast_success": 5,
+      "sast_failed": 0,
+      "sast_not_configured": 3,
+      "sast_missing": 1,
+      "metrics": {
+        "E1": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E2": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E3": {
+          "numerator": 2,
+          "denominator": 9,
+          "value": 22.22222222
+        },
+        "E4": {
+          "numerator": 16,
+          "denominator": 37,
+          "value": 43.24324324
+        },
+        "E5": {
+          "numerator": 3,
+          "denominator": 21,
+          "value": 14.28571429
+        },
+        "E6": {
+          "numerator": 5,
+          "denominator": 6,
+          "value": 83.33333333
+        },
+        "E7": {
+          "numerator": 4,
+          "denominator": 6,
+          "value": 66.66666667
+        },
+        "E8": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 100.0
+        }
+      }
+    }
+  ],
+  "projects": [
+    {
+      "project_id": 101,
+      "mr_total": 64,
+      "merged": 27,
+      "closed": 19,
+      "opened": 18,
+      "release": 25,
+      "threads": 214,
+      "resolved_threads": 112,
+      "unresolved_threads": 102,
+      "self_resolved_threads": 29,
+      "lint_success": 32,
+      "lint_failed": 7,
+      "lint_not_configured": 22,
+      "lint_missing": 3,
+      "tests_success": 34,
+      "tests_failed": 9,
+      "tests_not_configured": 18,
+      "tests_missing": 3,
+      "sast_success": 21,
+      "sast_failed": 0,
+      "sast_not_configured": 40,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 27,
+          "denominator": 64,
+          "value": 42.1875
+        },
+        "E2": {
+          "numerator": 25,
+          "denominator": 64,
+          "value": 39.0625
+        },
+        "E3": {
+          "numerator": 19,
+          "denominator": 64,
+          "value": 29.6875
+        },
+        "E4": {
+          "numerator": 102,
+          "denominator": 214,
+          "value": 47.6635514
+        },
+        "E5": {
+          "numerator": 29,
+          "denominator": 112,
+          "value": 25.89285714
+        },
+        "E6": {
+          "numerator": 32,
+          "denominator": 39,
+          "value": 82.05128205
+        },
+        "E7": {
+          "numerator": 34,
+          "denominator": 43,
+          "value": 79.06976744
+        },
+        "E8": {
+          "numerator": 21,
+          "denominator": 21,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "project_id": 103,
+      "mr_total": 59,
+      "merged": 25,
+      "closed": 20,
+      "opened": 14,
+      "release": 21,
+      "threads": 194,
+      "resolved_threads": 117,
+      "unresolved_threads": 77,
+      "self_resolved_threads": 31,
+      "lint_success": 24,
+      "lint_failed": 9,
+      "lint_not_configured": 19,
+      "lint_missing": 7,
+      "tests_success": 23,
+      "tests_failed": 14,
+      "tests_not_configured": 15,
+      "tests_missing": 7,
+      "sast_success": 20,
+      "sast_failed": 0,
+      "sast_not_configured": 32,
+      "sast_missing": 7,
+      "metrics": {
+        "E1": {
+          "numerator": 25,
+          "denominator": 59,
+          "value": 42.37288136
+        },
+        "E2": {
+          "numerator": 21,
+          "denominator": 59,
+          "value": 35.59322034
+        },
+        "E3": {
+          "numerator": 20,
+          "denominator": 59,
+          "value": 33.89830508
+        },
+        "E4": {
+          "numerator": 77,
+          "denominator": 194,
+          "value": 39.69072165
+        },
+        "E5": {
+          "numerator": 31,
+          "denominator": 117,
+          "value": 26.4957265
+        },
+        "E6": {
+          "numerator": 24,
+          "denominator": 33,
+          "value": 72.72727273
+        },
+        "E7": {
+          "numerator": 23,
+          "denominator": 37,
+          "value": 62.16216216
+        },
+        "E8": {
+          "numerator": 20,
+          "denominator": 20,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "project_id": 104,
+      "mr_total": 63,
+      "merged": 39,
+      "closed": 11,
+      "opened": 13,
+      "release": 34,
+      "threads": 269,
+      "resolved_threads": 131,
+      "unresolved_threads": 138,
+      "self_resolved_threads": 36,
+      "lint_success": 33,
+      "lint_failed": 9,
+      "lint_not_configured": 18,
+      "lint_missing": 3,
+      "tests_success": 32,
+      "tests_failed": 14,
+      "tests_not_configured": 14,
+      "tests_missing": 3,
+      "sast_success": 25,
+      "sast_failed": 0,
+      "sast_not_configured": 35,
+      "sast_missing": 3,
+      "metrics": {
+        "E1": {
+          "numerator": 39,
+          "denominator": 63,
+          "value": 61.9047619
+        },
+        "E2": {
+          "numerator": 34,
+          "denominator": 63,
+          "value": 53.96825397
+        },
+        "E3": {
+          "numerator": 11,
+          "denominator": 63,
+          "value": 17.46031746
+        },
+        "E4": {
+          "numerator": 138,
+          "denominator": 269,
+          "value": 51.30111524
+        },
+        "E5": {
+          "numerator": 36,
+          "denominator": 131,
+          "value": 27.48091603
+        },
+        "E6": {
+          "numerator": 33,
+          "denominator": 42,
+          "value": 78.57142857
+        },
+        "E7": {
+          "numerator": 32,
+          "denominator": 46,
+          "value": 69.56521739
+        },
+        "E8": {
+          "numerator": 25,
+          "denominator": 25,
+          "value": 100.0
+        }
+      }
+    },
+    {
+      "project_id": 105,
+      "mr_total": 74,
+      "merged": 35,
+      "closed": 15,
+      "opened": 24,
+      "release": 33,
+      "threads": 285,
+      "resolved_threads": 169,
+      "unresolved_threads": 116,
+      "self_resolved_threads": 39,
+      "lint_success": 35,
+      "lint_failed": 5,
+      "lint_not_configured": 28,
+      "lint_missing": 6,
+      "tests_success": 27,
+      "tests_failed": 21,
+      "tests_not_configured": 20,
+      "tests_missing": 6,
+      "sast_success": 25,
+      "sast_failed": 0,
+      "sast_not_configured": 43,
+      "sast_missing": 6,
+      "metrics": {
+        "E1": {
+          "numerator": 35,
+          "denominator": 74,
+          "value": 47.2972973
+        },
+        "E2": {
+          "numerator": 33,
+          "denominator": 74,
+          "value": 44.59459459
+        },
+        "E3": {
+          "numerator": 15,
+          "denominator": 74,
+          "value": 20.27027027
+        },
+        "E4": {
+          "numerator": 116,
+          "denominator": 285,
+          "value": 40.70175439
+        },
+        "E5": {
+          "numerator": 39,
+          "denominator": 169,
+          "value": 23.07692308
+        },
+        "E6": {
+          "numerator": 35,
+          "denominator": 40,
+          "value": 87.5
+        },
+        "E7": {
+          "numerator": 27,
+          "denominator": 48,
+          "value": 56.25
+        },
+        "E8": {
+          "numerator": 25,
+          "denominator": 25,
+          "value": 100.0
+        }
+      }
+    }
+  ]
+}
