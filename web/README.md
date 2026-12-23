@@ -41,3 +41,6 @@ OpenAPI в main пока пуст. Перед приёмкой сверить в
   и group_key в JSON. В rows нужны iid и файлы с churn_lines и added_lines.
 - GET /export/ai-share принимает те же фильтры и format. Сверить выгрузки
   с экраном по v1.1.0 и unreleased после подключения сервера.
+- TODO(У4, согласовать с У1/matvey08): demo/meta.json всё ещё с contract_version
+  1.0.0, из-за чего падает web/test/test_demo.py::DemoTest::test_trend_and_sources;
+  обновить демо-метаданные до 1.1.0.

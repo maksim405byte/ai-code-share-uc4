@@ -42,6 +42,11 @@ def test_source_is_not_modified(loaded):
     assert hashlib.sha256(DEFAULT_SOURCE.read_bytes()).hexdigest() == loaded[2]
 
 
+def test_real_data_has_no_warnings_and_no_service_actor(loaded):
+    assert loaded[1]["warnings"] == []
+    assert rows(loaded, "SELECT COUNT(*) FROM actors WHERE actor_id = 0") == [(0,)]
+
+
 def test_second_load_changes_nothing(loaded):
     path = loaded[3]
     again = load(DEFAULT_SOURCE, path / "ai_share.db", path / "dq_report.json")
@@ -102,3 +107,27 @@ def test_unknown_mrs(loaded):
 
 def test_foreign_keys(loaded):
     assert rows(loaded, "PRAGMA foreign_key_check") == []
+
+
+def test_fr4_record_counts(loaded):
+    _, summary, _, _ = loaded
+    assert summary["fr4_rows"] == {
+        "discussions": 988,
+        "discussion_notes": 2510,
+        "pipeline_results": 241,
+    }
+    assert rows(loaded, "SELECT COUNT(*) FROM v_mr_facts") == [(260,)]
+    assert rows(loaded, "SELECT COUNT(*) FROM v_thread_facts") == [(988,)]
+    assert rows(loaded, "SELECT COUNT(*) FROM v_pipeline_facts") == [(260,)]
+
+
+def test_fr4_threads_and_pipelines(loaded):
+    assert rows(
+        loaded,
+        "SELECT SUM(eligible), SUM(eligible AND NOT resolved), SUM(is_self_resolved)"
+        " FROM v_thread_facts",
+    ) == [(962, 433, 135)]
+    assert rows(
+        loaded,
+        "SELECT COUNT(*), SUM(has_pipeline), SUM(status = 'missing') FROM v_pipeline_facts",
+    ) == [(260, 241, 19)]

@@ -1,0 +1,144 @@
+{
+  "_comment": "Мини-датасет контракта 1.1.0 (UC-4 + FR-4/UC-3) в формате исходного JSON. Содержит граничные случаи тредов и проверок.",
+  "users": [
+    {"id": 1, "username": "alice", "name": "Алиса", "actor_type": "human", "role": "Developer"},
+    {"id": 2, "username": "ai-back", "name": "AI Backend", "actor_type": "ai_agent", "role": "Backend"},
+    {"id": 3, "username": "ai-front", "name": "AI Frontend", "actor_type": "ai_agent", "role": "Frontend"},
+    {"id": 4, "username": "ci-bot", "name": "CI Bot", "actor_type": "unknown", "role": null}
+  ],
+  "projects": [
+    {"id": 10, "path": "backend", "path_with_namespace": "org/backend", "group_path": "org", "parent_id": null},
+    {"id": 20, "path": "frontend", "path_with_namespace": "org/frontend", "group_path": "org", "parent_id": null}
+  ],
+  "releases": [
+    {"id": 1, "project_id": 10, "tag": "v1.1.0", "released_at": "2026-10-01T12:00:00Z"},
+    {"id": 2, "project_id": 10, "tag": "v1.2.0", "released_at": "2026-11-01T12:00:00+03:00"}
+  ],
+  "merge_requests": [
+    {
+      "id": 5001, "iid": 1, "project_id": 10, "author": {"id": 2}, "title": "AI: add cache",
+      "state": "merged", "target_branch": "main",
+      "created_at": "2026-09-20T10:00:00Z", "updated_at": "2026-09-21T15:00:00Z",
+      "merged_at": "2026-09-21T15:00:00Z", "closed_at": null,
+      "release_tag": "v1.1.0", "files": ["src/a.py"]
+    },
+    {
+      "id": 5002, "iid": 2, "project_id": 10, "author": {"id": 1}, "title": "Human: fix typo",
+      "state": "merged", "target_branch": "main",
+      "created_at": "2026-09-22T10:00:00Z", "updated_at": "2026-09-23T10:00:00Z",
+      "merged_at": "2026-09-23T10:00:00Z", "closed_at": null,
+      "release_tag": null, "files": ["src/a.py"]
+    },
+    {
+      "id": 5003, "iid": 3, "project_id": 20, "author": {"id": 2}, "title": "AI: drop experiment",
+      "state": "closed", "target_branch": "main",
+      "created_at": "2026-09-24T10:00:00Z", "updated_at": "2026-09-25T10:00:00Z",
+      "merged_at": null, "closed_at": "2026-09-25T10:00:00Z",
+      "release_tag": null, "files": ["web/b.tsx"]
+    },
+    {
+      "id": 5004, "iid": 4, "project_id": 20, "author": {"id": 1}, "title": "Human: wip",
+      "state": "opened", "target_branch": "main",
+      "created_at": "2026-09-26T10:00:00Z", "updated_at": "2026-09-26T10:00:00Z",
+      "merged_at": null, "closed_at": null,
+      "release_tag": null, "files": ["web/b.tsx"]
+    },
+    {
+      "id": 5005, "iid": 5, "project_id": 10, "author": {"id": 4}, "title": "Unknown: ci tweak",
+      "state": "merged", "target_branch": "main",
+      "created_at": "2026-09-27T10:00:00Z", "updated_at": "2026-09-28T10:00:00Z",
+      "merged_at": "2026-09-28T10:00:00Z", "closed_at": null,
+      "release_tag": "v1.1.0", "files": ["ci/c.yml"]
+    }
+  ],
+  "diffs": [
+    {"mr_iid": 1, "file_path": "src/a.py", "added_lines": 10, "removed_lines": 2},
+    {"mr_iid": 2, "file_path": "src/a.py", "added_lines": 5, "removed_lines": 1},
+    {"mr_iid": 3, "file_path": "web/b.tsx", "added_lines": 20, "removed_lines": 4},
+    {"mr_iid": 4, "file_path": "web/b.tsx", "added_lines": 3, "removed_lines": 0},
+    {"mr_iid": 5, "file_path": "ci/c.yml", "added_lines": 7, "removed_lines": 1}
+  ],
+  "discussions": [
+    {
+      "id": "disc-1", "mr_iid": 1, "individual_note": false,
+      "notes": [
+        {"id": 1, "author": {"id": 1, "username": "alice"}, "body": "Поправь имя",
+         "created_at": "2026-09-20T11:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 2, "username": "ai-back"}}
+      ]
+    },
+    {
+      "id": "disc-2", "mr_iid": 1, "individual_note": false,
+      "notes": [
+        {"id": 2, "author": {"id": 1, "username": "alice"}, "body": "Добавь тест",
+         "created_at": "2026-09-20T12:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 1, "username": "alice"}}
+      ]
+    },
+    {
+      "id": "disc-3", "mr_iid": 1, "individual_note": false,
+      "notes": [
+        {"id": 3, "author": {"id": 1, "username": "alice"}, "body": "Ещё замечание",
+         "created_at": "2026-09-20T13:00:00Z", "system": false, "resolvable": true,
+         "resolved": false, "resolved_by": null}
+      ]
+    },
+    {
+      "id": "disc-4", "mr_iid": 2, "individual_note": true,
+      "notes": [
+        {"id": 4, "author": {"id": 2, "username": "ai-back"}, "body": "Одиночный комментарий",
+         "created_at": "2026-09-22T11:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 1, "username": "alice"}}
+      ]
+    },
+    {
+      "id": "disc-5", "mr_iid": 2, "individual_note": false,
+      "notes": [
+        {"id": 5, "author": {"id": 2, "username": "ai-back"}, "body": "Системная запись",
+         "created_at": "2026-09-22T12:00:00Z", "system": true, "resolvable": false,
+         "resolved": false, "resolved_by": null}
+      ]
+    },
+    {
+      "id": "disc-6", "mr_iid": 3, "individual_note": false,
+      "notes": [
+        {"id": 6, "author": {"id": 1, "username": "alice"}, "body": "Ревью внешним ревьюером",
+         "created_at": "2026-09-24T11:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 99, "username": "external-reviewer"}}
+      ]
+    },
+    {
+      "id": "disc-7", "mr_iid": 4, "individual_note": false,
+      "notes": [
+        {"id": 7, "author": {"id": 2, "username": "ai-back"}, "body": "Замечание 1",
+         "created_at": "2026-09-26T11:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 1, "username": "alice"}},
+        {"id": 8, "author": {"id": 3, "username": "ai-front"}, "body": "Замечание 2",
+         "created_at": "2026-09-26T12:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 2, "username": "ai-back"}}
+      ]
+    },
+    {
+      "id": "disc-8", "mr_iid": 5, "individual_note": false,
+      "notes": []
+    },
+    {
+      "id": "disc-9", "mr_iid": 5, "individual_note": false,
+      "notes": [
+        {"id": 9, "author": {"id": 1, "username": "alice"}, "body": "Исправлено частично",
+         "created_at": "2026-09-27T11:00:00Z", "system": false, "resolvable": true,
+         "resolved": true, "resolved_by": {"id": 4, "username": "ci-bot"}},
+        {"id": 10, "author": {"id": 1, "username": "alice"}, "body": "Осталось открытым",
+         "created_at": "2026-09-27T12:00:00Z", "system": false, "resolvable": true,
+         "resolved": false, "resolved_by": null}
+      ]
+    }
+  ],
+  "pipelines": [
+    {"mr_iid": 1, "status": "success", "lint_status": "success", "test_status": "success", "sast_status": "success"},
+    {"mr_iid": 2, "status": "failed", "lint_status": "failed", "test_status": "not_configured", "sast_status": "not_configured"},
+    {"mr_iid": 3, "status": "success", "lint_status": "success", "test_status": "success", "sast_status": "success"},
+    {"mr_iid": 3, "status": "failed", "lint_status": "success", "test_status": "failed", "sast_status": "not_configured"},
+    {"mr_iid": 5, "status": "success", "lint_status": "not_configured", "test_status": "success", "sast_status": "not_configured"}
+  ]
+}
