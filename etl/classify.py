@@ -43,7 +43,7 @@ def log_change(
 
 def find_actor(conn: sqlite3.Connection, actor: int | str) -> sqlite3.Row:
     """Найти актора по числовому id или username."""
-    by_id = isinstance(actor, int) or actor.isdigit()
+    by_id = isinstance(actor, int) or str(actor).lstrip("-").isdigit()
     column = "actor_id" if by_id else "username"
     row = conn.execute(f"SELECT * FROM actors WHERE {column} = ?", (actor,)).fetchone()
     if row is None:

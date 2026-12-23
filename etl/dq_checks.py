@@ -115,7 +115,7 @@ def actor_reserved_values(data: Dataset) -> list[str]:
     return [
         f"user id={u.id} username={u.username!r}: значения зарезервированы для служебного актора"
         for u in data.users
-        if u.id == UNKNOWN_AUTHOR_ID or u.username == UNKNOWN_AUTHOR_USERNAME
+        if u.id <= UNKNOWN_AUTHOR_ID or u.username == UNKNOWN_AUTHOR_USERNAME
     ]
 
 
@@ -315,7 +315,7 @@ CHECKS: list[tuple[Callable[[Dataset], list[str]], str, str]] = [
     (mr_key_unique, "Пара (project_id, iid) уникальна", "error"),
     (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)", "error"),
     (diff_mr_exists, "Каждый diff ссылается на существующий MR", "error"),
-    (actor_reserved_values, "id 0 и username unknown-author не заняты пользователями", "error"),
+    (actor_reserved_values, "id <= 0 и username unknown-author не заняты пользователями", "error"),
     (mr_has_diff, "У каждого MR есть diff", "error"),
     (diff_pair_unique, "Пары (mr_iid, file_path) без дублей", "error"),
     (diff_lines_non_negative, "Число строк не отрицательное", "error"),

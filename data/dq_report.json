@@ -74,7 +74,7 @@
     },
     {
       "id": "actor_reserved_values",
-      "description": "id 0 и username unknown-author не заняты пользователями",
+      "description": "id <= 0 и username unknown-author не заняты пользователями",
       "severity": "error",
       "status": "passed",
       "violation_count": 0,

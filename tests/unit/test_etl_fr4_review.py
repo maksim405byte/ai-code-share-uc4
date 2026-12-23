@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from etl import db
+from etl.classify import reclassify
 from etl.dq_checks import check_source
 from etl.load import load
 
@@ -158,8 +159,6 @@ def test_legacy_actor_zero_migration_updates_merge_request_references(tmp_path):
 # ---------------------------------------------------------------------------
 # 2. Старый пользователь с именем unknown-author
 # ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize("reload", [False, True])
 def test_legacy_user_named_unknown_author_does_not_break_migration(tmp_path, reload):
     db_path = tmp_path / "old.db"
@@ -383,3 +382,203 @@ def test_apply_schema_adds_in_source_to_old_actors_table(tmp_path):
         assert rows(conn, "SELECT COUNT(*) FROM v_thread_facts") == [(0,)]
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Повторное ревью: идентичность, порядок миграции, коллизии имён, атомарность
+# ---------------------------------------------------------------------------
+
+
+def test_migrated_actor_id_does_not_capture_future_user(tmp_path):
+    db_path = tmp_path / "old.db"
+    insert_legacy_actor(db_path, 0, "legacy-zero", actor_type="ai_agent", is_manual=1)
+
+    data = raw_fixture()
+    make_missing_mr_author(data)
+    source = write_source(tmp_path / "s1.json", data)
+    load(source, db_path, tmp_path / "dq1.json")
+
+    conn = db.connect(db_path)
+    try:
+        migrated_id = rows(
+            conn, "SELECT actor_id FROM actors WHERE username = 'legacy-zero'"
+        )[0][0]
+    finally:
+        conn.close()
+    assert migrated_id < 0
+
+    # Следующий срез вводит нового пользователя с id, который раньше был бы max_id + 1.
+    new_user_id = max(u["id"] for u in raw_fixture()["users"]) + 1
+    assert migrated_id != new_user_id
+    data2 = raw_fixture()
+    data2["users"].append(
+        {
+            "id": new_user_id,
+            "username": "new-user",
+            "name": "Новый пользователь",
+            "actor_type": "human",
+            "role": "Developer",
+        }
+    )
+    source2 = write_source(tmp_path / "s2.json", data2)
+    load(source2, db_path, tmp_path / "dq2.json")
+
+    conn = db.connect(db_path)
+    try:
+        assert rows(
+            conn,
+            "SELECT actor_type, is_manual FROM actors WHERE actor_id = ?",
+            new_user_id,
+        ) == [("human", 0)]
+        assert rows(
+            conn,
+            "SELECT actor_type, is_manual, in_source FROM actors WHERE actor_id = ?",
+            migrated_id,
+        ) == [("ai_agent", 1, 0)]
+    finally:
+        conn.close()
+
+
+def test_manual_actor_id_reused_by_other_username_is_archived(tmp_path):
+    db_path = tmp_path / "test.db"
+    data = raw_fixture()
+    source = write_source(tmp_path / "base.json", data)
+    load(source, db_path, tmp_path / "dq0.json")
+    conn = db.connect(db_path)
+    try:
+        assert reclassify(conn, "ci-bot", "ai_agent", "Подтверждено")
+    finally:
+        conn.close()
+
+    data["users"][3]["username"] = "new-bot"
+    data["users"][3]["actor_type"] = "human"
+    source2 = write_source(tmp_path / "reuse.json", data)
+    summary = load(source2, db_path, tmp_path / "dq.json")
+    assert any("перенесён" in w for w in summary["warnings"])
+
+    conn = db.connect(db_path)
+    try:
+        assert rows(
+            conn,
+            "SELECT actor_type, is_manual FROM actors WHERE actor_id = 4",
+        ) == [("human", 0)]
+        archived = rows(
+            conn,
+            "SELECT actor_id, actor_type, is_manual, in_source FROM actors"
+            " WHERE username = 'ci-bot'",
+        )
+        assert len(archived) == 1
+        assert archived[0][0] < 0
+        assert archived[0][1:] == ("ai_agent", 1, 0)
+    finally:
+        conn.close()
+
+
+def test_legacy_manual_user_with_all_reserved_values_survives_delete(tmp_path):
+    db_path = tmp_path / "old.db"
+    insert_legacy_actor(db_path, 0, "unknown-author", actor_type="human", is_manual=1)
+
+    # Служебный актор не нужен: MR и комментарии имеют известных авторов.
+    data = raw_fixture()
+    source = write_source(tmp_path / "source.json", data)
+    load(source, db_path, tmp_path / "dq.json")
+
+    conn = db.connect(db_path)
+    try:
+        assert rows(conn, "SELECT COUNT(*) FROM actors WHERE actor_id = 0") == [(0,)]
+        legacy = rows(
+            conn,
+            "SELECT actor_id, username, actor_type, is_manual, in_source FROM actors",
+        )
+        assert len(legacy) == 5  # 4 пользователя из users + сохранённый ручной актор
+        archived = next(row for row in legacy if row[3] == 1)
+        assert archived[0] < 0
+        assert archived[1] != "unknown-author"
+        assert archived[2:] == ("human", 1, 0)
+    finally:
+        conn.close()
+
+
+def test_renamed_legacy_username_avoids_input_dataset_usernames(tmp_path):
+    db_path = tmp_path / "old.db"
+    insert_legacy_actor(db_path, 42, "unknown-author", actor_type="human", is_manual=1)
+
+    data = raw_fixture()
+    data["users"].append(
+        {
+            "id": 5,
+            "username": "unknown-author#42",
+            "name": "Занятое имя",
+            "actor_type": "human",
+            "role": None,
+        }
+    )
+    source = write_source(tmp_path / "source.json", data)
+    load(source, db_path, tmp_path / "dq.json")
+
+    conn = db.connect(db_path)
+    try:
+        legacy_username = rows(
+            conn, "SELECT username FROM actors WHERE actor_id = 42"
+        )[0][0]
+        assert legacy_username != "unknown-author"
+        assert legacy_username != "unknown-author#42"
+        assert rows(
+            conn, "SELECT username FROM actors WHERE actor_id = 5"
+        ) == [("unknown-author#42",)]
+    finally:
+        conn.close()
+
+
+def test_failed_load_rolls_back_schema_migration(tmp_path):
+    db_path = tmp_path / "old.db"
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE actors (
+                actor_id             INTEGER PRIMARY KEY,
+                username             TEXT NOT NULL UNIQUE,
+                name                 TEXT,
+                actor_type           TEXT NOT NULL,
+                role                 TEXT,
+                classification_basis TEXT NOT NULL,
+                source_actor_type    TEXT,
+                is_manual            INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO actors
+                (actor_id, username, name, actor_type, role, classification_basis,
+                 source_actor_type, is_manual)
+            VALUES (999, 'alice', 'Занято', 'human', NULL, 'test', 'human', 1);
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    data = raw_fixture()  # пользователь alice id=1 даст конфликт UNIQUE(username)
+    source = write_source(tmp_path / "conflict.json", data)
+    with pytest.raises(sqlite3.IntegrityError):
+        load(source, db_path, tmp_path / "dq.json")
+
+    conn = db.connect(db_path)
+    try:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(actors)")}
+        assert "in_source" not in columns
+        views = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'")
+        }
+        assert "v_thread_facts" not in views
+        assert rows(conn, "SELECT actor_id, username FROM actors") == [(999, "alice")]
+    finally:
+        conn.close()
+
+
+def test_negative_user_id_is_rejected():
+    data = raw_fixture()
+    data["users"][0]["id"] = -1
+    report = check(data)
+    failed = {c["id"] for c in report["checks"] if c["status"] == "failed"}
+    assert report["status"] == "failed"
+    assert "actor_reserved_values" in failed

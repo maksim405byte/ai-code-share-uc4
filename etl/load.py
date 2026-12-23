@@ -91,11 +91,21 @@ def _load_actors(conn: sqlite3.Connection, data: Dataset, sha: str) -> int:
         is_manual = 0
         current = conn.execute("SELECT * FROM actors WHERE actor_id = ?", (user.id,)).fetchone()
         if current is not None:
-            if current["is_manual"]:
+            if current["is_manual"] and current["username"] == user.username:
                 # ручное решение важнее маркировки источника
                 actor_type = current["actor_type"]
                 basis = current["classification_basis"]
                 is_manual = 1
+            elif current["is_manual"]:
+                # id занят другим пользователем: чужое ручное решение не переносим
+                log_change(
+                    conn,
+                    user.id,
+                    current["actor_type"],
+                    actor_type,
+                    f"Идентичность actor_id изменилась: {current['username']!r}"
+                    f" -> {user.username!r} (sha256 {sha[:12]})",
+                )
             elif current["actor_type"] != actor_type:
                 log_change(
                     conn,
@@ -149,39 +159,66 @@ def _is_service_actor(row: sqlite3.Row) -> bool:
     )
 
 
+def _next_retired_id(used_ids: set[int]) -> int:
+    """Архивный actor_id: отрицательные значения не пересекаются с id GitLab."""
+    candidate = -1
+    while candidate in used_ids:
+        candidate -= 1
+    return candidate
+
+
+def _unique_retired_username(base: str, new_id: int, used_usernames: set[str]) -> str:
+    candidate = f"{base}#{new_id}"
+    suffix = 1
+    while candidate in used_usernames:
+        suffix += 1
+        candidate = f"{base}#{new_id}-{suffix}"
+    return candidate
+
+
 def _migrate_reserved_actors(
     conn: sqlite3.Connection, data: Dataset
 ) -> tuple[int, list[str]]:
     """Освободить зарезервированные actor_id=0 и username unknown-author.
 
     До контракта 1.1.0 эти значения могли принадлежать настоящим пользователям.
-    Переносим такого пользователя на свободный actor_id и/или переименовываем,
-    сохраняя ручную классификацию и журнал изменений.
+    Такого пользователя переносим на отрицательный архивный actor_id и/или
+    переименовываем, сохраняя ручную классификацию и журнал. Отрицательные id
+    не пересекаются с будущими id GitLab, поэтому классификация не перейдёт
+    другому пользователю. Если положительный id с ручным решением уже занят
+    во входном датасете другим username, старую строку тоже переносим в архив.
     """
     rows = conn.execute("SELECT * FROM actors ORDER BY actor_id").fetchall()
-    conflicts = [
-        row
-        for row in rows
-        if (
+    source_users = {u.id: u for u in data.users}
+    source_usernames = {u.username for u in data.users}
+    conflicts: list[tuple[str, sqlite3.Row]] = []
+    for row in rows:
+        reserved = (
             row["actor_id"] == UNKNOWN_AUTHOR_ID
             or row["username"] == UNKNOWN_AUTHOR_USERNAME
         )
-        and not _is_service_actor(row)
-    ]
+        if reserved and not _is_service_actor(row):
+            user = source_users.get(row["actor_id"])
+            if user is not None and user.username != row["username"]:
+                conflicts.append(("identity", row))
+            else:
+                conflicts.append(("reserved", row))
+            continue
+        user = source_users.get(row["actor_id"])
+        if user is not None and row["is_manual"] and row["username"] != user.username:
+            conflicts.append(("identity", row))
     if not conflicts:
         return 0, []
 
     used_ids = (
-        {row["actor_id"] for row in rows} | {u.id for u in data.users} | {UNKNOWN_AUTHOR_ID}
+        {row["actor_id"] for row in rows} | set(source_users) | {UNKNOWN_AUTHOR_ID}
     )
-    used_usernames = {row["username"] for row in rows}
-    source_user_ids = {u.id for u in data.users}
-    next_id = max(used_ids) + 1
+    used_usernames = {row["username"] for row in rows} | source_usernames
     changed = 0
     warnings: list[str] = []
-    for row in conflicts:
+    for kind, row in conflicts:
         old_id = row["actor_id"]
-        if row["is_manual"] == 0 and old_id not in source_user_ids:
+        if kind == "reserved" and row["is_manual"] == 0 and old_id not in source_users:
             # Не ручное решение и не пользователь текущего среза: просто убираем
             # старую строку, чтобы служебный актор занял actor_id = 0.
             conn.execute("DELETE FROM actors WHERE actor_id = ?", (old_id,))
@@ -192,20 +229,14 @@ def _migrate_reserved_actors(
             )
             continue
         new_id = old_id
-        new_username = row["username"]
-        if old_id == UNKNOWN_AUTHOR_ID:
-            while next_id in used_ids:
-                next_id += 1
-            new_id = next_id
+        if old_id == UNKNOWN_AUTHOR_ID or kind == "identity":
+            new_id = _next_retired_id(used_ids)
             used_ids.add(new_id)
-            next_id += 1
-        if new_username == UNKNOWN_AUTHOR_USERNAME:
-            candidate = f"{UNKNOWN_AUTHOR_USERNAME}#{new_id}"
-            suffix = 1
-            while candidate in used_usernames:
-                suffix += 1
-                candidate = f"{UNKNOWN_AUTHOR_USERNAME}#{new_id}-{suffix}"
-            new_username = candidate
+        new_username = row["username"]
+        if new_username == UNKNOWN_AUTHOR_USERNAME or new_username in source_usernames:
+            new_username = _unique_retired_username(
+                row["username"], new_id, used_usernames
+            )
             used_usernames.add(new_username)
         if new_id != old_id:
             conn.execute(
@@ -222,14 +253,20 @@ def _migrate_reserved_actors(
         )
         changed += 1
         if new_id != old_id:
+            reason = (
+                "зарезервированным actor_id=0"
+                if old_id == UNKNOWN_AUTHOR_ID
+                else f"actor_id={old_id}, который во входном датасете занят другим пользователем"
+            )
             warnings.append(
-                f"Пользователь {row['username']!r} с зарезервированным actor_id=0"
-                f" перенесён в actor_id={new_id}; классификация сохранена"
+                f"Пользователь {row['username']!r} с {reason}"
+                f" перенесён в архивный actor_id={new_id}; классификация сохранена"
             )
         if new_username != row["username"]:
             warnings.append(
                 f"Пользователь actor_id={new_id} переименован из {row['username']!r}"
                 f" в {new_username!r}: имя {UNKNOWN_AUTHOR_USERNAME!r} зарезервировано"
+                " или занято во входном датасете"
             )
     return changed, warnings
 
@@ -475,15 +512,8 @@ def _delete_missing(conn: sqlite3.Connection, data: Dataset) -> Counter:
     references = (
         ("releases", "tag", {r.tag for r in data.releases}, ""),
         ("projects", "project_id", {p.id for p in data.projects}, ""),
-        # актор с ручным решением остаётся, чтобы решение не потерялось;
-        # служебный актор удаляется всегда, когда не нужен
-        (
-            "actors",
-            "actor_id",
-            _actor_ids(data),
-            " WHERE is_manual = 0"
-            f" OR (actor_id = {UNKNOWN_AUTHOR_ID} AND username = '{UNKNOWN_AUTHOR_USERNAME}')",
-        ),
+        # актор с ручным решением остаётся, чтобы решение не потерялось
+        ("actors", "actor_id", _actor_ids(data), " WHERE is_manual = 0"),
     )
     for table, column, keys, condition in references:
         for (key,) in conn.execute(f"SELECT {column} FROM {table}{condition}").fetchall():
@@ -561,16 +591,17 @@ def load(
 
     conn = db.connect(db_path)
     try:
-        db.apply_schema(conn)
         with db.transaction(conn):
             # ссылки проверяются при COMMIT: переименованный тег меняется в два шага
             conn.execute("PRAGMA defer_foreign_keys = ON")
+            # схема и миграции откатываются вместе с данными при ошибке загрузки
+            db.apply_schema(conn)
+            migrated, migration_warnings = _migrate_reserved_actors(conn, data)
+            changed = migrated
             removed = _delete_missing(conn, data)
-            changed = sum(removed.values())
+            changed += sum(removed.values())
             if reload:
                 changed += _delete_facts(conn)
-            migrated, migration_warnings = _migrate_reserved_actors(conn, data)
-            changed += migrated
             changed += _load_actors(conn, data, report["source_sha256"])
             changed += _sync_actor_presence(conn, data)
             changed += _load_projects(conn, data)

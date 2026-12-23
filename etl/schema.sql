@@ -1,7 +1,5 @@
 -- Схема БД data/ai_share.db, контракт данных 1.1.0 (UC-4 + FR-4/UC-3).
 -- Даты хранятся строками в UTC вида YYYY-MM-DDTHH:MM:SSZ, их можно сравнивать как строки.
-BEGIN;
-
 CREATE TABLE IF NOT EXISTS actors (
     actor_id             INTEGER PRIMARY KEY,
     username             TEXT NOT NULL UNIQUE,
@@ -387,4 +385,3 @@ JOIN actors AS a ON a.actor_id = m.author_id
 JOIN projects AS pj ON pj.project_id = m.project_id
 LEFT JOIN ranked AS l ON l.mr_id = m.mr_id AND l.rn = 1;
 
-COMMIT;

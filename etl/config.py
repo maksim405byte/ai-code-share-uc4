@@ -15,9 +15,9 @@ DEFAULT_DB = ROOT / "data" / "ai_share.db"
 DEFAULT_DQ_REPORT = ROOT / "data" / "dq_report.json"
 
 # Допустимые статусы pipeline (FR-4, E6–E8).
-# TODO(У1/У2, matvey08): не согласовано, как running, pending, skipped, canceled и
-# unknown преобразуются для расчётного ядра (E6–E8). ETL пока сохраняет статус как
-# есть и не относит эти значения ни к success, ни к failed.
+# Согласовано с У2: running, pending, skipped, canceled, unknown и null ядро У2
+# нормализует в missing (отсутствие результата проверки). ETL сохраняет статус
+# как есть и не относит эти значения ни к success, ни к failed.
 PIPELINE_STATUSES = frozenset(
     {"success", "failed", "canceled", "skipped", "running", "pending", "manual", "unknown"}
 )
