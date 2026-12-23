@@ -7,8 +7,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tests.support.effectiveness_reference import calculate, score  # noqa: E402
+sys.path.insert(0, str(ROOT))
+
+from tests.support.effectiveness_reference import calculate, score
+
 SOURCE = ROOT / "data/raw/dataset_case_effectiveness_2.json"
+OUTPUT = ROOT / "tests/golden/effectiveness_expected_v1.json"
 OUTPUT = ROOT / "tests/golden/effectiveness_expected_v1.json"
 
 data = json.loads(SOURCE.read_text(encoding="utf-8"))

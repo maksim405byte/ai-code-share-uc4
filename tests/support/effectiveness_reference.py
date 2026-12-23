@@ -16,13 +16,19 @@ def _actor_type(user: dict) -> str:
     return value if value in CATEGORIES else "unknown"
 
 
+def _parse_datetime(value: str) -> datetime:
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return datetime.fromisoformat(value)
+
+
 def _in_period(value: str, start: str | None, end: str | None) -> bool:
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if start is not None and dt < datetime.fromisoformat(start.replace("Z", "+00:00")):
+    dt = _parse_datetime(value)
+
+    if start is not None and dt < _parse_datetime(start):
         return False
-    if end is not None and dt >= datetime.fromisoformat(end.replace("Z", "+00:00")):
-        return False
-    return True
+
+    return end is None or dt < _parse_datetime(end)
 
 
 def calculate(data: dict, start: str | None = None, end: str | None = None) -> dict:
@@ -70,7 +76,7 @@ def calculate(data: dict, start: str | None = None, end: str | None = None) -> d
     actors = {}
     roles = {}
     projects = {}
-    for _iid, row in rows.items():
+    for row in rows.values():
         key = (row["actor"], row["author_id"], row["username"], row["role"])
         actors.setdefault(key, _empty())
         roles.setdefault(row["role"], _empty())
