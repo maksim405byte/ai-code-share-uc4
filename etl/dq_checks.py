@@ -1,453 +1,476 @@
-from __future__ import annotations
+"""Проверки качества исходных данных с отчётом в JSON.
+
+Проверки выполняются до записи в БД: так они видят дубли и отрицательные
+значения, которые ограничения SQLite просто не пропустили бы.
+
+Запуск: python -m etl.dq_checks [--source ...] [--report ...]
+"""
 
 import argparse
+import hashlib
 import json
 import sys
-from collections import Counter
-from dataclasses import asdict, dataclass, field
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
 
-from .config import (
-    ALLOWED_ACTOR_TYPES,
-    ALLOWED_MR_STATES,
-    ALLOWED_PIPELINE_STATUSES,
-    DEFAULT_INPUT_PATH,
+from pydantic import ValidationError
+
+from etl.classify import classify
+from etl.config import (
+    CHECK_STATUSES,
+    CONTRACT_VERSION,
+    DEFAULT_DQ_REPORT,
+    DEFAULT_SOURCE,
+    PIPELINE_STATUSES,
 )
-from .models import DatasetPayload
+from etl.models import Dataset, Discussion, MergeRequest
+
+MAX_LISTED = 50  # в отчёт попадают первые N нарушений, violation_count содержит все
+# значения параметра «релиз» в расчётном ядре, тегом релиза быть не могут
+RESERVED_TAGS = ("unreleased", "all")
 
 
-@dataclass
-class DQIssue:
-    code: str
-    severity: str  # "error" (blocking) or "warning" (non-blocking)
-    message: str
-    count: int = 1
-    samples: list[Any] = field(default_factory=list)
+def _mr(mr: MergeRequest) -> str:
+    return f"MR project_id={mr.project_id} iid={mr.iid}"
 
 
-@dataclass
-class DQReport:
-    source_file: str
-    issues: list[DQIssue] = field(default_factory=list)
+def _duplicates(label: str, keys: Iterable[object]) -> list[str]:
+    return [f"{label}={key!r}: {n} записи" for key, n in Counter(keys).items() if n > 1]
 
-    @property
-    def errors(self) -> list[DQIssue]:
-        return [i for i in self.issues if i.severity == "error"]
 
-    @property
-    def warnings(self) -> list[DQIssue]:
-        return [i for i in self.issues if i.severity == "warning"]
+def _diff_paths(data: Dataset) -> dict[int, list[str]]:
+    paths: dict[int, list[str]] = defaultdict(list)
+    for diff in data.diffs:
+        paths[diff.mr_iid].append(diff.file_path)
+    return paths
 
-    @property
-    def has_blocking_errors(self) -> bool:
-        return bool(self.errors)
 
-    def add(
-        self,
-        code: str,
-        severity: str,
-        message: str,
-        samples: list[Any] | None = None,
-        count: int | None = None,
-    ) -> None:
-        sample_list = list(samples or [])
-        resolved_count = count if count is not None else (len(sample_list) or 1)
-        self.issues.append(
-            DQIssue(
-                code=code,
-                severity=severity,
-                message=message,
-                count=resolved_count,
-                samples=sample_list[:10],
+def unique_reference_keys(data: Dataset) -> list[str]:
+    return [
+        *_duplicates("users.id", (u.id for u in data.users)),
+        *_duplicates("users.username", (u.username for u in data.users)),
+        *_duplicates("projects.id", (p.id for p in data.projects)),
+        *_duplicates("releases.id", (r.id for r in data.releases)),
+        *_duplicates("releases.tag", (r.tag for r in data.releases)),
+        *_duplicates("merge_requests.id", (m.id for m in data.merge_requests)),
+    ]
+
+
+def mr_key_unique(data: Dataset) -> list[str]:
+    return _duplicates("(project_id, iid)", ((m.project_id, m.iid) for m in data.merge_requests))
+
+
+def mr_iid_unique(data: Dataset) -> list[str]:
+    return _duplicates("iid", (m.iid for m in data.merge_requests))
+
+
+def diff_mr_exists(data: Dataset) -> list[str]:
+    known = {m.iid for m in data.merge_requests}
+    return [f"diff mr_iid={d.mr_iid} {d.file_path}" for d in data.diffs if d.mr_iid not in known]
+
+
+def mr_has_diff(data: Dataset) -> list[str]:
+    paths = _diff_paths(data)
+    return [_mr(m) for m in data.merge_requests if m.iid not in paths]
+
+
+def diff_pair_unique(data: Dataset) -> list[str]:
+    return _duplicates("(mr_iid, file_path)", ((d.mr_iid, d.file_path) for d in data.diffs))
+
+
+def diff_lines_non_negative(data: Dataset) -> list[str]:
+    return [
+        f"diff mr_iid={d.mr_iid} {d.file_path}: +{d.added_lines} -{d.removed_lines}"
+        for d in data.diffs
+        if d.added_lines < 0 or d.removed_lines < 0
+    ]
+
+
+def mr_files_match_diffs(data: Dataset) -> list[str]:
+    paths = _diff_paths(data)
+    return [
+        f"{_mr(m)}: files={sorted(m.files)}, diffs={sorted(paths.get(m.iid, []))}"
+        for m in data.merge_requests
+        if set(m.files) != set(paths.get(m.iid, []))
+    ]
+
+
+def mr_author_exists(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users}
+    return [
+        f"{_mr(m)}: author.id={m.author.id}"
+        for m in data.merge_requests
+        if m.author.id not in known
+    ]
+
+
+def project_refs_exist(data: Dataset) -> list[str]:
+    known = {p.id for p in data.projects}
+    return [
+        *(
+            f"{_mr(m)}: project_id={m.project_id}"
+            for m in data.merge_requests
+            if m.project_id not in known
+        ),
+        *(
+            f"release {r.tag}: project_id={r.project_id}"
+            for r in data.releases
+            if r.project_id not in known
+        ),
+        *(
+            f"project {p.id}: parent_id={p.parent_id}"
+            for p in data.projects
+            if p.parent_id is not None and p.parent_id not in known
+        ),
+    ]
+
+
+def mr_release_exists(data: Dataset) -> list[str]:
+    known = {r.tag for r in data.releases}
+    return [
+        f"{_mr(m)}: release_tag={m.release_tag}"
+        for m in data.merge_requests
+        if m.release_tag is not None and m.release_tag not in known
+    ]
+
+
+def release_tag_not_reserved(data: Dataset) -> list[str]:
+    return [
+        f"release id={r.id}: tag={r.tag!r} зарезервирован"
+        for r in data.releases
+        if r.tag.strip().casefold() in RESERVED_TAGS
+    ]
+
+
+def release_tag_only_merged(data: Dataset) -> list[str]:
+    return [
+        f"{_mr(m)}: state={m.state}, release_tag={m.release_tag}"
+        for m in data.merge_requests
+        if m.release_tag is not None and m.state != "merged"
+    ]
+
+
+def merged_at_matches_state(data: Dataset) -> list[str]:
+    return [
+        f"{_mr(m)}: state={m.state}, merged_at={m.merged_at}"
+        for m in data.merge_requests
+        if (m.state == "merged") != (m.merged_at is not None)
+    ]
+
+
+def merged_not_after_release(data: Dataset) -> list[str]:
+    released = {r.tag: r.released_at for r in data.releases}
+    return [
+        f"{_mr(m)}: merged_at={m.merged_at} позже релиза {m.release_tag}"
+        for m in data.merge_requests
+        if m.merged_at and m.release_tag in released and m.merged_at > released[m.release_tag]
+    ]
+
+
+def _mr_label(data: Dataset, mr_iid: int) -> str:
+    for m in data.merge_requests:
+        if m.iid == mr_iid:
+            return _mr(m)
+    return f"MR iid={mr_iid}"
+
+
+def _notes(data: Dataset) -> Iterable[tuple[Discussion, object]]:
+    for discussion in data.discussions:
+        for note in discussion.notes:
+            yield discussion, note
+
+
+def discussion_id_unique(data: Dataset) -> list[str]:
+    return _duplicates("discussions.id", (d.id for d in data.discussions))
+
+
+def discussion_mr_exists(data: Dataset) -> list[str]:
+    known = {m.iid for m in data.merge_requests}
+    return [
+        f"discussion {d.id}: mr_iid={d.mr_iid}" for d in data.discussions if d.mr_iid not in known
+    ]
+
+
+def discussion_has_notes(data: Dataset) -> list[str]:
+    return [f"discussion {d.id}: 0 комментариев" for d in data.discussions if not d.notes]
+
+
+def note_id_unique(data: Dataset) -> list[str]:
+    return _duplicates("notes.id", (note.id for _, note in _notes(data)))
+
+
+def note_author_exists(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users}
+    return [
+        f"discussion {d.id} note {note.id}: author.id={note.author.id}"
+        for d, note in _notes(data)
+        if note.author.id not in known
+    ]
+
+
+def resolved_by_exists(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users}
+    return [
+        f"discussion {d.id} note {note.id}: resolved_by.id={note.resolved_by.id}"
+        for d, note in _notes(data)
+        if note.resolved_by is not None and note.resolved_by.id not in known
+    ]
+
+
+def resolved_by_consistency(data: Dataset) -> list[str]:
+    """Неоднозначные сочетания resolved/resolved_by/resolvable/system.
+
+    Это предупреждение, а не ошибка: запись сохраняется как есть, а ядро
+    трактует неизвестное разрешение как неподтверждённое.
+    """
+    violations: list[str] = []
+    for d, note in _notes(data):
+        prefix = f"discussion {d.id} note {note.id}"
+        if note.resolved and note.resolved_by is None:
+            violations.append(f"{prefix}: resolved=true, resolved_by=null")
+        if not note.resolved and note.resolved_by is not None:
+            violations.append(f"{prefix}: resolved=false, resolved_by={note.resolved_by.id}")
+        if not note.resolvable and (note.resolved or note.resolved_by is not None):
+            violations.append(
+                f"{prefix}: resolvable=false, resolved={str(note.resolved).lower()}"
+                f", resolved_by={'null' if note.resolved_by is None else note.resolved_by.id}"
             )
-        )
+        if note.system and note.resolvable:
+            violations.append(f"{prefix}: system=true и resolvable=true")
+    return violations
 
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "source_file": self.source_file,
-            "blocking_count": len(self.errors),
-            "warning_count": len(self.warnings),
-            "issues": [asdict(i) for i in self.issues],
+
+def thread_resolver_ambiguous(data: Dataset) -> list[str]:
+    violations: list[str] = []
+    for d in data.discussions:
+        resolvers = {
+            note.resolved_by.id
+            for note in d.notes
+            if note.resolvable and not note.system and note.resolved and note.resolved_by is not None
         }
+        if len(resolvers) > 1:
+            violations.append(f"discussion {d.id}: несколько авторов разрешения {sorted(resolvers)}")
+    return violations
 
 
-def _find_duplicates(values: list[Any]) -> list[Any]:
-    counts = Counter(values)
-    return sorted([k for k, v in counts.items() if v > 1], key=str)
-
-
-def run_dq_checks(dataset: DatasetPayload, source_file: str = "<memory>") -> DQReport:
-    report = DQReport(source_file=source_file)
-
-    # --- Duplicate primary keys (blocking) ---
-    dup_users = _find_duplicates([u.id for u in dataset.users])
-    if dup_users:
-        report.add("DQ_DUP_USER_ID", "error", "Duplicate user IDs found", dup_users)
-
-    dup_projects = _find_duplicates([p.id for p in dataset.projects])
-    if dup_projects:
-        report.add("DQ_DUP_PROJECT_ID", "error", "Duplicate project IDs found", dup_projects)
-
-    dup_releases = _find_duplicates([r.tag for r in dataset.releases])
-    if dup_releases:
-        report.add("DQ_DUP_RELEASE_TAG", "error", "Duplicate release tags found", dup_releases)
-
-    dup_mrs = _find_duplicates([m.id for m in dataset.merge_requests])
-    if dup_mrs:
-        report.add("DQ_DUP_MR_ID", "error", "Duplicate merge request IDs found", dup_mrs)
-
-    # --- Domain checks (blocking) ---
-    invalid_actors = [
-        {"id": u.id, "actor_type": u.actor_type}
-        for u in dataset.users
-        if u.actor_type is not None and u.actor_type not in ALLOWED_ACTOR_TYPES
+def pipeline_mr_exists(data: Dataset) -> list[str]:
+    known = {m.iid for m in data.merge_requests}
+    return [
+        f"pipeline #{i} ({p.status}): mr_iid={p.mr_iid}"
+        for i, p in enumerate(data.pipelines, start=1)
+        if p.mr_iid not in known
     ]
-    if invalid_actors:
-        report.add(
-            "DQ_INVALID_ACTOR_TYPE",
-            "error",
-            f"actor_type must be one of {sorted(ALLOWED_ACTOR_TYPES)}",
-            invalid_actors,
-        )
 
-    invalid_states = [
-        {"id": m.id, "state": m.state}
-        for m in dataset.merge_requests
-        if m.state not in ALLOWED_MR_STATES
+
+def pipeline_status_valid(data: Dataset) -> list[str]:
+    return [
+        f"pipeline #{i} ({_mr_label(data, p.mr_iid)}): status={p.status!r}"
+        for i, p in enumerate(data.pipelines, start=1)
+        if p.status not in PIPELINE_STATUSES
     ]
-    if invalid_states:
-        report.add(
-            "DQ_INVALID_MR_STATE",
-            "error",
-            f"MR state must be one of {sorted(ALLOWED_MR_STATES)}",
-            invalid_states,
-        )
 
-    negative_diffs = [
-        {"mr_id": d.mr_id, "file_path": d.file_path, "additions": d.additions, "deletions": d.deletions}
-        for d in dataset.diffs
-        if d.additions < 0 or d.deletions < 0
-    ]
-    if negative_diffs:
-        report.add(
-            "DQ_NEGATIVE_DIFF_LINES",
-            "error",
-            "Diff additions/deletions must be non-negative",
-            negative_diffs,
-        )
 
-    # --- Referential integrity (blocking) ---
-    user_ids = {u.id for u in dataset.users}
-    project_ids = {p.id for p in dataset.projects}
-    mr_ids = {m.id for m in dataset.merge_requests}
-    release_tags = {r.tag for r in dataset.releases}
-
-    orphan_mr_projects = [
-        {"mr_id": m.id, "project_id": m.project_id}
-        for m in dataset.merge_requests
-        if m.project_id not in project_ids
-    ]
-    if orphan_mr_projects:
-        report.add(
-            "DQ_ORPHAN_MR_PROJECT",
-            "error",
-            "Merge requests reference unknown project_id",
-            orphan_mr_projects,
-        )
-
-    orphan_mr_authors = [
-        {"mr_id": m.id, "author_id": m.author_id}
-        for m in dataset.merge_requests
-        if m.author_id is not None and m.author_id not in user_ids
-    ]
-    if orphan_mr_authors:
-        report.add(
-            "DQ_ORPHAN_MR_AUTHOR",
-            "error",
-            "Merge requests reference author_id missing from users",
-            orphan_mr_authors,
-        )
-
-    orphan_diffs = [
-        {"mr_id": d.mr_id, "file_path": d.file_path}
-        for d in dataset.diffs
-        if d.mr_id not in mr_ids
-    ]
-    if orphan_diffs:
-        report.add("DQ_ORPHAN_DIFF_MR", "error", "Diffs reference unknown mr_id", orphan_diffs)
-
-    # --- Non-blocking UC-4 warnings ---
-    unknown_users = [
-        {"id": u.id, "username": u.username}
-        for u in dataset.users
-        if u.actor_type is None or u.actor_type == "unknown"
-    ]
-    if unknown_users:
-        report.add(
-            "DQ_UNKNOWN_ACTOR_PRESENT",
-            "warning",
-            "Users with missing or 'unknown' actor_type found (kept as unknown, no name heuristics)",
-            unknown_users,
-        )
-
-    mrs_without_release = [m.id for m in dataset.merge_requests if m.release_tag is None]
-    if mrs_without_release:
-        report.add(
-            "DQ_MR_MISSING_RELEASE",
-            "warning",
-            "Merge requests without release_tag will be grouped as 'Без релиза'",
-            mrs_without_release,
-        )
-
-    unknown_release_refs = [
-        {"mr_id": m.id, "release_tag": m.release_tag}
-        for m in dataset.merge_requests
-        if m.release_tag is not None and m.release_tag not in release_tags
-    ]
-    if unknown_release_refs:
-        report.add(
-            "DQ_MR_RELEASE_NOT_IN_RELEASES",
-            "warning",
-            "MR release_tag absent from releases table; loader will register placeholder release",
-            unknown_release_refs,
-        )
-
-    merged_no_ts = [m.id for m in dataset.merge_requests if m.state == "merged" and not m.merged_at]
-    if merged_no_ts:
-        report.add(
-            "DQ_MR_MERGED_WITHOUT_MERGED_AT",
-            "warning",
-            "Merged MRs are missing merged_at timestamp",
-            merged_no_ts,
-        )
-
-    diff_mr_ids = {d.mr_id for d in dataset.diffs}
-    empty_diff_mrs = [m.id for m in dataset.merge_requests if m.id not in diff_mr_ids]
-    if empty_diff_mrs:
-        report.add(
-            "DQ_EMPTY_DIFF_MR",
-            "warning",
-            "Merge requests have no diff records",
-            empty_diff_mrs,
-        )
-
-    # --- FR-4 Discussions & notes checks ---
-    if dataset.discussions is None or len(dataset.discussions) == 0:
-        report.add(
-            "DQ_NO_DISCUSSIONS_SECTION",
-            "warning",
-            "Optional 'discussions' section is absent or empty; E4/E5 thread metrics will be unavailable",
-            count=1,
-        )
-    else:
-        dup_discs = _find_duplicates([d.id for d in dataset.discussions])
-        if dup_discs:
-            report.add("DQ_DUP_DISCUSSION_ID", "error", "Duplicate discussion IDs found", dup_discs)
-
-        disc_ids = {d.id for d in dataset.discussions}
-        orphan_discs = [
-            {"discussion_id": d.id, "mr_id": d.mr_id}
-            for d in dataset.discussions
-            if d.mr_id not in mr_ids
-        ]
-        if orphan_discs:
-            report.add(
-                "DQ_ORPHAN_DISCUSSION_MR",
-                "error",
-                "Discussions reference unknown mr_id",
-                orphan_discs,
-            )
-
-        mr_author_map = {m.id: m.author_id for m in dataset.merge_requests}
-        notes = dataset.flattened_notes()
-        dup_notes = _find_duplicates([n.id for n in notes])
-        if dup_notes:
-            report.add("DQ_DUP_NOTE_ID", "error", "Duplicate discussion_note IDs found", dup_notes)
-
-        orphan_notes = [
-            {"note_id": n.id, "discussion_id": n.discussion_id}
-            for n in notes
-            if not n.discussion_id or n.discussion_id not in disc_ids
-        ]
-        if orphan_notes:
-            report.add(
-                "DQ_ORPHAN_NOTE_DISCUSSION",
-                "error",
-                "Discussion notes reference unknown discussion_id",
-                orphan_notes,
-            )
-
-        # Warning: resolved_by NULL or outside users (critical caveat for E5)
-        unresolved_actor = [
-            {"discussion_id": d.id, "resolved_by_id": d.resolved_by_id}
-            for d in dataset.discussions
-            if d.resolved and (d.resolved_by_id is None or d.resolved_by_id not in user_ids)
-        ]
-        if unresolved_actor:
-            report.add(
-                "DQ_RESOLVED_BY_MISSING_OR_EXTERNAL",
-                "warning",
-                "Resolved threads have resolved_by_id NULL or outside users; E5 self-resolution cannot be verified",
-                unresolved_actor,
-            )
-
-        # Warning: note author outside users
-        external_note_authors = [
-            {"note_id": n.id, "author_id": n.author_id}
-            for n in notes
-            if n.author_id is not None and n.author_id not in user_ids
-        ]
-        if external_note_authors:
-            report.add(
-                "DQ_NOTE_AUTHOR_OUTSIDE_USERS",
-                "warning",
-                "Discussion notes reference author_id outside users table (preserved without FK)",
-                external_note_authors,
-            )
-
-        # Warning: ambiguous self-resolution without non-system human/external comment
-        notes_by_disc: dict[str, list[Any]] = {}
-        user_map = {u.id: u for u in dataset.users}
-        for n in notes:
-            if n.discussion_id:
-                notes_by_disc.setdefault(n.discussion_id, []).append(n)
-
-        ambiguous_self = []
-        for d in dataset.discussions:
-            mr_author = mr_author_map.get(d.mr_id)
-            if d.resolved and d.resolved_by_id is not None and d.resolved_by_id == mr_author:
-                disc_notes = notes_by_disc.get(d.id, [])
-                has_human_comment = any(
-                    (not n.system)
-                    and n.author_id in user_map
-                    and user_map[n.author_id].actor_type == "human"
-                    for n in disc_notes
+def check_status_valid(data: Dataset) -> list[str]:
+    violations: list[str] = []
+    for i, p in enumerate(data.pipelines, start=1):
+        for field in ("lint_status", "test_status", "sast_status"):
+            value = getattr(p, field)
+            if value is not None and value not in CHECK_STATUSES:
+                violations.append(
+                    f"pipeline #{i} ({_mr_label(data, p.mr_iid)}): {field}={value!r}"
                 )
-                if not has_human_comment:
-                    ambiguous_self.append(
-                        {"discussion_id": d.id, "mr_id": d.mr_id, "resolved_by_id": d.resolved_by_id}
-                    )
-        if ambiguous_self:
-            report.add(
-                "DQ_AMBIGUOUS_SELF_RESOLVED_THREAD",
-                "warning",
-                "Threads resolved by MR author without a non-system human comment",
-                ambiguous_self,
-            )
+    return violations
 
-    # --- FR-4 Pipelines checks ---
-    if dataset.pipelines is None or len(dataset.pipelines) == 0:
-        report.add(
-            "DQ_NO_PIPELINES_SECTION",
-            "warning",
-            "Optional 'pipelines' section is absent or empty; E6-E8 CI metrics will be unavailable",
-            count=1,
-        )
+
+# (проверка, описание, важность). severity="warning" фиксируется в отчёте,
+# но не блокирует загрузку: данные сохраняются как есть.
+CHECKS: list[tuple[Callable[[Dataset], list[str]], str, str]] = [
+    (unique_reference_keys, "Ключи справочников и id MR уникальны", "error"),
+    (mr_key_unique, "Пара (project_id, iid) уникальна", "error"),
+    (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)", "error"),
+    (diff_mr_exists, "Каждый diff ссылается на существующий MR", "error"),
+    (mr_has_diff, "У каждого MR есть diff", "error"),
+    (diff_pair_unique, "Пары (mr_iid, file_path) без дублей", "error"),
+    (diff_lines_non_negative, "Число строк не отрицательное", "error"),
+    (mr_files_match_diffs, "Список files MR совпадает с путями в diff", "error"),
+    (mr_author_exists, "Автор каждого MR существует", "error"),
+    (project_refs_exist, "Ссылки на проекты существуют", "error"),
+    (mr_release_exists, "Релиз каждого MR существует", "error"),
+    (release_tag_not_reserved, "Тег релиза не равен unreleased или all", "error"),
+    (release_tag_only_merged, "MR с release_tag имеют статус merged", "error"),
+    (merged_at_matches_state, "merged_at заполнен только у merged", "error"),
+    (merged_not_after_release, "merged_at не позже released_at", "error"),
+    # FR-4 / UC-3 (контракт 1.1.0)
+    (discussion_id_unique, "Ключи тредов (discussions.id) уникальны", "error"),
+    (discussion_mr_exists, "Каждый тред ссылается на существующий MR", "error"),
+    (discussion_has_notes, "У каждого треда есть комментарии", "warning"),
+    (note_id_unique, "Ключи комментариев (notes.id) уникальны", "error"),
+    (note_author_exists, "Автор каждого комментария есть в users", "warning"),
+    (resolved_by_exists, "Автор разрешения каждого комментария есть в users", "warning"),
+    (resolved_by_consistency, "resolved/resolved_by/resolvable согласованы", "warning"),
+    (thread_resolver_ambiguous, "У треда не более одного автора разрешения", "warning"),
+    (pipeline_mr_exists, "Каждый pipeline ссылается на существующий MR", "error"),
+    (pipeline_status_valid, "Статус pipeline допустим", "error"),
+    (check_status_valid, "Статусы lint/tests/sast допустимы", "error"),
+]
+
+
+def _result(
+    check_id: str, description: str, violations: list[str], severity: str = "error"
+) -> dict:
+    if not violations:
+        status = "passed"
+    elif severity == "warning":
+        status = "warning"
     else:
-        explicit_pipe_ids = [p.id for p in dataset.pipelines if p.id is not None]
-        dup_pipes = _find_duplicates(explicit_pipe_ids)
-        if dup_pipes:
-            report.add("DQ_DUP_PIPELINE_ID", "error", "Duplicate pipeline IDs found", dup_pipes)
+        status = "failed"
+    return {
+        "id": check_id,
+        "description": description,
+        "severity": severity,
+        "status": status,
+        "violation_count": len(violations),
+        "violations": violations[:MAX_LISTED],
+    }
 
-        orphan_pipes = [
-            {"pipeline_id": p.id, "mr_id": p.mr_id}
-            for p in dataset.pipelines
-            if p.mr_id not in mr_ids
+
+def _thread_counts(data: Dataset) -> dict:
+    """Наблюдения по тредам и проверкам FR-4 (не влияют на статус DQ)."""
+    author_by_iid = {m.iid: m.author.id for m in data.merge_requests}
+    known_users = {u.id for u in data.users}
+    eligible = resolved = self_resolved = unknown_resolver = ambiguous_resolver = 0
+    for d in data.discussions:
+        usable = [n for n in d.notes if n.resolvable and not n.system]
+        if d.individual_note or not usable:
+            continue
+        eligible += 1
+        if not all(n.resolved for n in usable):
+            continue
+        resolved += 1
+        resolvers = {n.resolved_by.id for n in usable if n.resolved_by is not None}
+        if len(resolvers) > 1:
+            ambiguous_resolver += 1
+        elif any(n.resolved_by is None for n in usable) or not resolvers <= known_users:
+            unknown_resolver += 1
+        elif resolvers and author_by_iid.get(d.mr_iid) in resolvers:
+            self_resolved += 1
+    pipeline_mrs: dict[int, int] = {}
+    for p in data.pipelines:
+        pipeline_mrs[p.mr_iid] = pipeline_mrs.get(p.mr_iid, 0) + 1
+    return {
+        "eligible_threads": eligible,
+        "excluded_threads": len(data.discussions) - eligible,
+        "resolved_threads": resolved,
+        "unresolved_threads": eligible - resolved,
+        "self_resolved_threads": self_resolved,
+        "unknown_resolver_threads": unknown_resolver,
+        "ambiguous_resolver_threads": ambiguous_resolver,
+        "pipelines": len(data.pipelines),
+        "mrs_without_pipeline": sum(1 for m in data.merge_requests if m.iid not in pipeline_mrs),
+        "mrs_with_multiple_pipelines": sum(1 for n in pipeline_mrs.values() if n > 1),
+    }
+
+
+def _info(data: Dataset) -> dict:
+    """Справочные наблюдения, не являются ошибками."""
+    merged = {m.iid for m in data.merge_requests if m.state == "merged"}
+    return {
+        "unknown_actors": sorted(
+            u.username for u in data.users if classify(u.actor_type)[0] == "unknown"
+        ),
+        "merged_without_release": sum(
+            1 for m in data.merge_requests if m.state == "merged" and m.release_tag is None
+        ),
+        "merged_changed_lines": sum(
+            d.added_lines + d.removed_lines for d in data.diffs if d.mr_iid in merged
+        ),
+        **_thread_counts(data),
+    }
+
+
+def check_source(raw: bytes, source_name: str) -> tuple[Dataset | None, dict]:
+    """Разобрать и проверить файл. Отчёт детерминирован: один вход даёт один отчёт."""
+    data: Dataset | None = None
+    schema_errors: list[str] = []
+    try:
+        data = Dataset.model_validate_json(raw)
+    except ValidationError as error:
+        schema_errors = [
+            f"{'.'.join(map(str, item['loc'])) or '<файл>'}: {item['msg']}"
+            for item in error.errors()
         ]
-        if orphan_pipes:
-            report.add(
-                "DQ_ORPHAN_PIPELINE_MR",
-                "error",
-                "Pipeline results reference unknown mr_id",
-                orphan_pipes,
-            )
 
-        invalid_pipe_status = [
-            {"pipeline_id": p.id, "mr_id": p.mr_id, "status": p.status}
-            for p in dataset.pipelines
-            if p.status not in ALLOWED_PIPELINE_STATUSES
+    checks = [_result("schema_valid", "Поля и типы соответствуют контракту", schema_errors)]
+    if data is not None:
+        checks += [
+            _result(check.__name__, text, check(data), severity)
+            for check, text, severity in CHECKS
         ]
-        if invalid_pipe_status:
-            report.add(
-                "DQ_INVALID_PIPELINE_STATUS",
-                "error",
-                f"Pipeline status must be one of {sorted(ALLOWED_PIPELINE_STATUSES)}",
-                invalid_pipe_status,
+
+    error_count = sum(c["violation_count"] for c in checks if c["severity"] == "error")
+    warning_count = sum(c["violation_count"] for c in checks if c["severity"] == "warning")
+    report = {
+        "contract_version": CONTRACT_VERSION,
+        "source_file": source_name,
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "status": "failed" if error_count else "passed",
+        "error_count": error_count,
+        "warning_count": warning_count,
+    }
+    if data is not None:
+        report["records"] = {name: len(getattr(data, name)) for name in Dataset.model_fields}
+        report["info"] = _info(data)
+    report["checks"] = checks
+    return data, report
+
+
+def write_report(report: dict, path: str | Path) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def format_failures(report: dict) -> str:
+    lines = [f"Проверки качества не пройдены, нарушений: {report['error_count']}"]
+    for check in report["checks"]:
+        if check["status"] == "failed":
+            lines.append(f"  {check['id']} ({check['violation_count']}): {check['description']}")
+            lines.extend(f"    - {violation}" for violation in check["violations"][:5])
+    return "\n".join(lines)
+
+
+def format_warnings(report: dict) -> str:
+    lines = []
+    for check in report["checks"]:
+        if check["status"] == "warning":
+            lines.append(
+                f"ВНИМАНИЕ {check['id']} ({check['violation_count']}): {check['description']}"
             )
-
-        pipes_per_mr = Counter(p.mr_id for p in dataset.pipelines)
-        multi_pipe_mrs = [
-            {"mr_id": mr_id, "runs": cnt}
-            for mr_id, cnt in sorted(pipes_per_mr.items())
-            if cnt > 1
-        ]
-        if multi_pipe_mrs:
-            report.add(
-                "DQ_MULTIPLE_PIPELINES_PER_MR",
-                "warning",
-                "Multiple pipeline runs found per MR; all kept in pipeline_results, is_latest=1 marks latest",
-                multi_pipe_mrs,
-            )
-
-        missing_checks = [
-            {"pipeline_id": p.id, "mr_id": p.mr_id}
-            for p in dataset.pipelines
-            if (
-                p.resolved_lint_status() is None
-                or p.resolved_tests_status() is None
-                or p.resolved_sast_status() is None
-            )
-        ]
-        if missing_checks:
-            report.add(
-                "DQ_MISSING_CHECK_STATUSES",
-                "warning",
-                "Pipeline records missing one or more of lint_status/tests_status/sast_status",
-                missing_checks,
-            )
-
-    return report
-
-
-def load_dataset_json(path: Path) -> DatasetPayload:
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    return DatasetPayload.model_validate(raw)
-
-
-def _format_report(report: DQReport) -> str:
-    lines = [
-        f"DQ Report for {report.source_file}: "
-        f"{len(report.errors)} error(s), {len(report.warnings)} warning(s)"
-    ]
-    for issue in report.issues:
-        tag = "ERROR" if issue.severity == "error" else "WARN "
-        lines.append(f"  [{tag}] {issue.code} (count={issue.count}): {issue.message}")
+            lines.extend(f"    - {violation}" for violation in check["violations"][:5])
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run standalone DQ checks for ai-code-share-uc4 (Contract 1.1.0)")
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT_PATH, help="Path to source JSON dataset")
-    parser.add_argument("--json", action="store_true", help="Print report as JSON")
-    parser.add_argument("--strict-warnings", action="store_true", help="Return exit code 1 on warnings too")
+    parser = argparse.ArgumentParser(description="Проверки качества данных")
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--report", type=Path, default=DEFAULT_DQ_REPORT)
     args = parser.parse_args(argv)
 
-    if not args.input.exists():
-        print(f"ERROR: input file not found: {args.input}", file=sys.stderr)
-        return 1
+    if not args.source.is_file():
+        print(f"Нет файла с данными: {args.source}", file=sys.stderr)
+        return 2
 
-    dataset = load_dataset_json(args.input)
-    report = run_dq_checks(dataset, source_file=str(args.input))
-    if args.json:
-        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
-    else:
-        print(_format_report(report))
-
-    if report.has_blocking_errors or (args.strict_warnings and report.warnings):
+    _, report = check_source(args.source.read_bytes(), args.source.name)
+    write_report(report, args.report)
+    if report["status"] == "failed":
+        print(format_failures(report), file=sys.stderr)
         return 1
+    if report.get("warning_count"):
+        print(format_warnings(report), file=sys.stderr)
+    print(f"Проверки пройдены ({len(report['checks'])}), отчёт: {args.report}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

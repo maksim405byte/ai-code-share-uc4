@@ -1,31 +1,31 @@
-from __future__ import annotations
+"""Версия контракта, пути по умолчанию и допустимые статусы FR-4."""
 
-import os
 from pathlib import Path
 
 CONTRACT_VERSION = "1.1.0"
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-ETL_DIR = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SOURCE = ROOT / "data" / "raw" / "dataset_case_effectiveness_2.json"
+DEFAULT_DB = ROOT / "data" / "ai_share.db"
+DEFAULT_DQ_REPORT = ROOT / "data" / "dq_report.json"
 
-# data/raw/ is strictly read-only per repository rules.
-DEFAULT_INPUT_PATH = Path(
-    os.getenv(
-        "UC4_INPUT_PATH",
-        str(REPO_ROOT / "data" / "raw" / "dataset_case_effectiveness_2.json"),
-    )
+# Допустимые статусы pipeline (FR-4, E6–E8).
+PIPELINE_STATUSES = frozenset(
+    {"success", "failed", "canceled", "skipped", "running", "pending", "manual", "unknown"}
 )
-DEFAULT_DB_PATH = Path(
-    os.getenv(
-        "UC4_DB_PATH",
-        str(REPO_ROOT / "data" / "processed" / "ai_code_share.sqlite"),
-    )
-)
-SCHEMA_PATH = ETL_DIR / "schema.sql"
 
-ALLOWED_ACTOR_TYPES = frozenset({"human", "ai_agent", "unknown"})
-ALLOWED_MR_STATES = frozenset({"merged", "opened", "closed"})
-ALLOWED_PIPELINE_STATUSES = frozenset(
-    {"success", "failed", "canceled", "skipped", "running", "pending", "unknown"}
+# Допустимые статусы проверки (lint/tests/sast). not_configured и missing —
+# это отсутствие результата, а не failed (см. контракт, раздел FR-4).
+CHECK_STATUSES = frozenset(
+    {
+        "success",
+        "failed",
+        "not_configured",
+        "missing",
+        "skipped",
+        "canceled",
+        "running",
+        "pending",
+        "unknown",
+    }
 )
-NO_RELEASE_LABELS = frozenset({"", "без релиза", "no release", "none", "null"})

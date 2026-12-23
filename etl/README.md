@@ -1,34 +1,85 @@
-# ETL (У1) — контракт данных `1.1.0`
+# ETL (участник 1)
 
-Модуль У1 отвечает за загрузку read-only среза `data/raw/dataset_case_effectiveness_2.json`, валидацию через Pydantic, нормализацию дат в UTC, проверки качества данных (DQ), идемпотентную загрузку в SQLite и публикацию представлений без fan-out для У2 (`core/`).
-
-## Установка и запуск
+JSON из `data/raw/` превращается в SQLite `data/ai_share.db`. Контракт данных — `1.1.0`
+(UC-4 + FR-4/UC-3), подробности: `contracts/data-contract.v1.md`.
+Нужен Python 3.11+.
 
 ```bash
 pip install -r requirements.txt
 
-# 1. Проверить качество данных без записи в БД
-python3 -m etl.dq_checks --input data/raw/dataset_case_effectiveness_2.json
+python -m etl.load                # проверить и загрузить (повторный запуск ничего не меняет)
+python -m etl.load --reload       # полная перезагрузка для пересчёта
+python -m etl.dq_checks           # только проверки, отчёт в data/dq_report.json
 
-# 2. Пробный прогон загрузчика (валидация + DQ, без изменений SQLite)
-python3 -m etl.load --dry-run
-
-# 3. Идемпотентная загрузка (upsert + удаление устаревших записей)
-python3 -m etl.load
-
-# 4. Полная перезагрузка таблиц снимка (ручные actor_overrides сохраняются)
-python3 -m etl.load --reload
-
-# 5. Тесты
-python3 -m unittest tests/unit/test_etl_fr4.py -v
-# или через pytest:
-pytest tests/unit/test_etl_fr4.py -v
+python -m etl.classify set ci-runner ai_agent --reason "Подтверждено куратором"
+python -m etl.classify reset ci-runner --reason "Отмена"
+python -m etl.classify log
 ```
 
-## Интеграция с У2 (`core/`)
+Файл считается полным срезом: записи, которых в нём нет, удаляются из БД.
+Пути меняются параметрами `--source`, `--db`, `--report` (у `classify` параметр `--db` идёт перед командой).
 
-- Для UC-4 (M1–M4) и E1–E3 читайте `v_mr_facts` (ровно 1 строка на MR, без fan-out).
-- Для E4 (доля неразрешённых тредов) и E5 (доля самостоятельных исправлений) читайте `v_thread_facts` (1 строка на тред). Обязательно учитывайте флаг `resolved_by_known = 1`, если нужно отделять подтверждённые случаи от `resolved_by_id IS NULL` или внешних ID вне `users`.
-- Для детального разбора замечаний читайте `v_discussion_notes`.
-- Для E6–E8 (lint/tests/sast) читайте `v_pipeline_facts WHERE is_latest = 1` (ровно 1 строка на MR с пайплайном). Если нужна история всех прогонов CI — уберите фильтр `is_latest = 1`.
-- Исходный каталог `data/raw/` никогда не изменяется.
+Тесты: `pip install pytest && pytest`.
+FR-4-тесты: `pytest tests/unit/test_etl_fr4.py -v` (фикстура `tests/fixtures/mini_fr4.json`).
+
+## Что загружается в 1.1.0
+
+К таблицам UC-4 (`actors`, `projects`, `releases`, `merge_requests`, `mr_changes`) добавлены
+необязательные разделы входа и таблицы FR-4:
+
+| Раздел JSON | Таблицы | Полный датасет |
+|---|---|---|
+| `discussions` (с вложенными `notes`) | `discussions`, `discussion_notes` | 988 тредов, 2510 комментариев |
+| `pipelines` | `pipeline_results` | 241 запуск |
+
+Если разделов нет, таблицы остаются пустыми — датасет UC-4 загружается как раньше.
+Сводка `load()` сохраняет прежний словарь `rows` (5 таблиц UC-4) и добавляет `fr4_rows`.
+
+DQ-проверки важности `error` блокируют загрузку (дубли ключей, ссылки на несуществующий MR,
+недопустимые статусы). Проверки важности `warning` (несогласованные `resolved`/`resolved_by`,
+автор комментария или разрешения вне `users`, несколько авторов разрешения, тред без комментариев)
+фиксируются в `dq_report.json` (`warning_count`, `status: "warning"`), но загрузку не отменяют:
+записи сохраняются как есть.
+
+## Участнику 2
+
+UC-4 (без изменений):
+
+```python
+from etl import db
+from etl.config import DEFAULT_DB
+
+conn = db.connect(DEFAULT_DB)
+rows = conn.execute(
+    "SELECT actor_type, SUM(changed_lines) AS lines, COUNT(*) AS mr_count "
+    "FROM v_mr_lines WHERE state = 'merged' AND release_tag = ? GROUP BY actor_type",
+    ("v1.3.0",),
+).fetchall()
+meta = db.read_meta(conn)  # source_sha256, contract_version, dq_status
+```
+
+* MR и релизы считать по `v_mr_lines`, файлы и расширения по `v_file_changes`.
+* «Без релиза»: `state = 'merged' AND release_tag IS NULL`.
+* Расширение лежит в `file_ext` без точки (`py`, `tsx`).
+* Тип, по которому нет строк, в результате `GROUP BY` отсутствует: добавляйте его с нулём сами.
+
+FR-4 / UC-3 (новое):
+
+* `v_mr_facts` — одна строка на MR: `mr_id`, `mr_iid`, `project_id`, `project_path`, `group_path`,
+  `author_id`, `actor_type`, `role`, `state`, `release_tag`, `created_at`, `merged_at`, `closed_at`.
+  Для E1–E3 когорту периода фильтруйте по `created_at` (`[from, to)`), а не по `merged_at`.
+* `v_thread_facts` — одна строка на тред: `eligible`, `resolved`, `resolver_state`,
+  `resolved_by_id`/`resolved_by_actor_type`/`resolved_by_known`, `is_self_resolved`,
+  `is_unknown_resolver`, `is_ambiguous_resolver`, `mr_author_actor_type`. E4 — доля
+  `eligible = 1 AND resolved = 0` среди `eligible = 1`; E5 — `is_self_resolved = 1` среди
+  `eligible = 1 AND resolved = 1`. Не считайте неизвестное разрешение самостоятельным исправлением.
+  Детализация до комментария — `discussion_notes`.
+* `v_pipeline_facts` — одна строка на MR: последний запуск (`pipeline_id`, `run_seq`, `runs_count`,
+  `has_pipeline`) и статусы `status`, `lint_status`, `test_status`, `sast_status`. MR без pipeline
+  имеет `has_pipeline = 0` и статусы `missing`. `not_configured` и `missing` — не `failed`:
+  E6–E8 считайте как `success / (success + failed)` по соответствующему статусу. История всех
+  запусков — `pipeline_results` (`is_latest = 1` у последнего).
+* Тип автора MR в этих представлениях берётся из `actors` при запросе, поэтому переклассификация
+  сразу отражается в метриках.
+
+Примеры запросов и полное описание колонок — `contracts/data-contract.v1.md`, раздел 9.

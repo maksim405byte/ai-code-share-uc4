@@ -47,7 +47,7 @@ def test_meta_describes_source(mini, run_load, query, tmp_path):
     meta = dict(query("SELECT key, value FROM meta"))
     expected_sha = hashlib.sha256((tmp_path / "source.json").read_bytes()).hexdigest()
     assert meta["source_sha256"] == expected_sha
-    assert meta["contract_version"] == "1.0.0"
+    assert meta["contract_version"] == "1.1.0"
     assert meta["dq_status"] == "passed"
     assert meta["loaded_at"].endswith("Z")
 

@@ -38,11 +38,28 @@ BREAKERS = {
 }
 
 
+FR4_CHECKS = {
+    "discussion_id_unique",
+    "discussion_mr_exists",
+    "discussion_has_notes",
+    "note_id_unique",
+    "note_author_exists",
+    "resolved_by_exists",
+    "resolved_by_consistency",
+    "thread_resolver_ambiguous",
+    "pipeline_mr_exists",
+    "pipeline_status_valid",
+    "check_status_valid",
+}
+
+
 def test_mini_passes(mini):
     report = check(mini)
     assert report["status"] == "passed"
     assert report["error_count"] == 0
-    assert set(BREAKERS) | {"schema_valid"} == {c["id"] for c in report["checks"]}
+    assert set(BREAKERS) | FR4_CHECKS | {"schema_valid"} == {
+        c["id"] for c in report["checks"]
+    }
 
 
 @pytest.mark.parametrize("check_id", BREAKERS)

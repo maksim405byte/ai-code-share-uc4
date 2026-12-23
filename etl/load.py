@@ -1,441 +1,467 @@
-from __future__ import annotations
+"""Идемпотентная загрузка JSON в SQLite.
+
+Запуск:
+    python -m etl.load                 # привести БД к составу файла (upsert по ключам)
+    python -m etl.load --reload        # полная перезагрузка фактов
+
+Файл считается полным срезом: чего в нём нет, удаляется из БД, поэтому
+meta.source_sha256 всегда описывает фактические данные.
+
+Всё пишется в одной транзакции. Если проверки качества не пройдены, БД не меняется.
+Ручная переклассификация и её журнал переживают и повторную загрузку, и --reload.
+"""
 
 import argparse
-import hashlib
-import json
 import sqlite3
 import sys
-from pathlib import Path
+from collections import Counter, defaultdict
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .classify import load_actor_overrides, resolve_actor_type
-from .config import CONTRACT_VERSION, DEFAULT_DB_PATH, DEFAULT_INPUT_PATH
-from .db import apply_schema, connect, reset_data_tables, set_schema_meta, utc_now_iso
-from .dq_checks import DQReport, _format_report, load_dataset_json, run_dq_checks
-from .models import DatasetPayload
+from etl import db, dq_checks
+from etl.classify import classify, log_change
+from etl.config import CONTRACT_VERSION, DEFAULT_DB, DEFAULT_DQ_REPORT, DEFAULT_SOURCE
+from etl.models import Dataset
+
+TABLES = ("actors", "projects", "releases", "merge_requests", "mr_changes")
+# FR-4 / UC-3 (контракт 1.1.0). Считаются отдельно, чтобы не менять формат сводки UC-4.
+FR4_TABLES = ("discussions", "discussion_notes", "pipeline_results")
 
 
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+class DataQualityError(Exception):
+    def __init__(self, report: dict) -> None:
+        super().__init__(dq_checks.format_failures(report))
+        self.report = report
 
 
-def _prune_missing(conn: sqlite3.Connection, table: str, pk_col: str, keep_ids: set[Any]) -> None:
-    if not keep_ids:
-        conn.execute(f"DELETE FROM {table}")
-        return
-    existing = {row[0] for row in conn.execute(f"SELECT {pk_col} FROM {table}").fetchall()}
-    stale = existing - keep_ids
-    if stale:
-        conn.executemany(f"DELETE FROM {table} WHERE {pk_col} = ?", [(x,) for x in stale])
+def _upsert(conn: sqlite3.Connection, table: str, keys: tuple[str, ...], row: dict) -> int:
+    """Вставить или обновить строку. Вернуть 0, если в БД уже ровно такая."""
+    columns = list(row)
+    values = [c for c in columns if c not in keys]
+    sql = (
+        f"INSERT INTO {table} ({', '.join(columns)}) "
+        f"VALUES ({', '.join(':' + c for c in columns)}) "
+        f"ON CONFLICT ({', '.join(keys)}) DO UPDATE SET "
+        f"{', '.join(f'{c} = excluded.{c}' for c in values)} "
+        f"WHERE {' OR '.join(f'{table}.{c} IS NOT excluded.{c}' for c in values)}"
+    )
+    return conn.execute(sql, row).rowcount
 
 
-def _recompute_latest_pipelines(conn: sqlite3.Connection) -> None:
-    conn.execute("UPDATE pipeline_results SET is_latest = 0")
-    conn.execute(
-        """
-        WITH ranked AS (
-            SELECT
-                id,
-                ROW_NUMBER() OVER (
-                    PARTITION BY mr_id
-                    ORDER BY COALESCE(finished_at, created_at, '') DESC, id DESC
-                ) AS rn
-            FROM pipeline_results
+def _source_value(raw: Any) -> str | None:
+    return raw if raw is None or isinstance(raw, str) else repr(raw)
+
+
+def _load_actors(conn: sqlite3.Connection, data: Dataset, sha: str) -> int:
+    changed = 0
+    for user in data.users:
+        actor_type, basis = classify(user.actor_type)
+        is_manual = 0
+        current = conn.execute("SELECT * FROM actors WHERE actor_id = ?", (user.id,)).fetchone()
+        if current is not None:
+            if current["is_manual"]:
+                # ручное решение важнее маркировки источника
+                actor_type = current["actor_type"]
+                basis = current["classification_basis"]
+                is_manual = 1
+            elif current["actor_type"] != actor_type:
+                log_change(
+                    conn,
+                    user.id,
+                    current["actor_type"],
+                    actor_type,
+                    f"Изменилась маркировка в источнике (sha256 {sha[:12]})",
+                )
+        changed += _upsert(
+            conn,
+            "actors",
+            ("actor_id",),
+            {
+                "actor_id": user.id,
+                "username": user.username,
+                "name": user.name,
+                "actor_type": actor_type,
+                "role": user.role,
+                "classification_basis": basis,
+                "source_actor_type": _source_value(user.actor_type),
+                "is_manual": is_manual,
+            },
         )
-        UPDATE pipeline_results
-        SET is_latest = 1
-        WHERE id IN (SELECT id FROM ranked WHERE rn = 1)
-        """
+    return changed
+
+
+def _load_projects(conn: sqlite3.Connection, data: Dataset) -> int:
+    return sum(
+        _upsert(
+            conn,
+            "projects",
+            ("project_id",),
+            {
+                "project_id": p.id,
+                "path": p.path,
+                "path_with_namespace": p.path_with_namespace,
+                "group_path": p.group_path,
+                "parent_id": p.parent_id,
+            },
+        )
+        for p in data.projects
     )
 
 
-def load_dataset_into_db(
-    dataset: DatasetPayload,
-    db_path: Path,
-    source_file: str = "<memory>",
-    source_sha256: str = "",
-    reload_all: bool = False,
-    dry_run: bool = False,
-) -> tuple[DQReport, dict[str, int]]:
-    """Validate, run DQ checks, and idempotently load DatasetPayload into SQLite."""
-    report = run_dq_checks(dataset, source_file=source_file)
-    if report.has_blocking_errors or dry_run:
-        return report, {}
+def _load_releases(conn: sqlite3.Connection, data: Dataset) -> int:
+    return sum(
+        _upsert(
+            conn,
+            "releases",
+            ("tag",),
+            {
+                "tag": r.tag,
+                "release_id": r.id,
+                "project_id": r.project_id,
+                "released_at": db.utc_iso(r.released_at),
+            },
+        )
+        for r in data.releases
+    )
 
-    conn = connect(db_path)
-    try:
-        apply_schema(conn)
-        conn.execute("BEGIN")
-        try:
-            # Preserve manual overrides across both incremental runs and --reload.
-            overrides = load_actor_overrides(conn)
 
-            if reload_all:
-                reset_data_tables(conn)
+def _load_merge_requests(conn: sqlite3.Connection, data: Dataset) -> int:
+    # Загружаются все MR: статус, релиз и тип автора фильтрует расчётное ядро.
+    return sum(
+        _upsert(
+            conn,
+            "merge_requests",
+            ("project_id", "iid"),
+            {
+                "mr_id": m.id,
+                "project_id": m.project_id,
+                "iid": m.iid,
+                "author_id": m.author.id,
+                "title": m.title,
+                "state": m.state,
+                "target_branch": m.target_branch,
+                "created_at": db.utc_iso(m.created_at),
+                "updated_at": db.utc_iso(m.updated_at),
+                "merged_at": db.utc_iso(m.merged_at) if m.merged_at else None,
+                "closed_at": db.utc_iso(m.closed_at) if m.closed_at else None,
+                "release_tag": m.release_tag,
+            },
+        )
+        for m in data.merge_requests
+    )
 
-            # 1. Projects
-            project_ids: set[int] = set()
-            for proj in dataset.projects:
-                project_ids.add(proj.id)
-                conn.execute(
-                    """
-                    INSERT INTO projects (id, path, name)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        path = excluded.path,
-                        name = excluded.name
-                    """,
-                    (proj.id, proj.resolved_path(), proj.name),
-                )
 
-            # 2. Releases (register explicit releases + any tags referenced by MRs)
-            release_tags: set[str] = set()
-            for rel in dataset.releases:
-                release_tags.add(rel.tag)
-                conn.execute(
-                    """
-                    INSERT INTO releases (tag, id, released_at, description)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(tag) DO UPDATE SET
-                        id = excluded.id,
-                        released_at = excluded.released_at,
-                        description = excluded.description
-                    """,
-                    (rel.tag, rel.id, rel.released_at, rel.description),
-                )
-            for mr in dataset.merge_requests:
-                if mr.release_tag and mr.release_tag not in release_tags:
-                    release_tags.add(mr.release_tag)
-                    conn.execute(
-                        "INSERT OR IGNORE INTO releases (tag, id, released_at, description) VALUES (?, NULL, NULL, NULL)",
-                        (mr.release_tag,),
-                    )
+def _load_changes(conn: sqlite3.Connection, data: Dataset) -> int:
+    diffs = defaultdict(list)
+    for diff in data.diffs:
+        diffs[diff.mr_iid].append(diff)
 
-            # 3. Users (apply overrides without overwriting actor_overrides)
-            user_ids: set[int] = set()
-            for user in dataset.users:
-                user_ids.add(user.id)
-                eff_type, eff_source = resolve_actor_type(
-                    user.actor_type, overrides.get(user.id)
-                )
-                conn.execute(
-                    """
-                    INSERT INTO users (id, username, name, raw_actor_type, actor_type, actor_type_source, role)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        username = excluded.username,
-                        name = excluded.name,
-                        raw_actor_type = excluded.raw_actor_type,
-                        actor_type = excluded.actor_type,
-                        actor_type_source = excluded.actor_type_source,
-                        role = excluded.role
-                    """,
-                    (
-                        user.id,
-                        user.username,
-                        user.name,
-                        user.actor_type,
-                        eff_type,
-                        eff_source,
-                        user.role,
-                    ),
-                )
-
-            # 4. Merge requests
-            mr_ids: set[int] = set()
-            for mr in dataset.merge_requests:
-                mr_ids.add(mr.id)
-                conn.execute(
-                    """
-                    INSERT INTO merge_requests (
-                        id, iid, project_id, author_id, title, state, release_tag,
-                        created_at, updated_at, merged_at, closed_at,
-                        target_branch, source_branch, web_url, is_draft
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        iid = excluded.iid,
-                        project_id = excluded.project_id,
-                        author_id = excluded.author_id,
-                        title = excluded.title,
-                        state = excluded.state,
-                        release_tag = excluded.release_tag,
-                        created_at = excluded.created_at,
-                        updated_at = excluded.updated_at,
-                        merged_at = excluded.merged_at,
-                        closed_at = excluded.closed_at,
-                        target_branch = excluded.target_branch,
-                        source_branch = excluded.source_branch,
-                        web_url = excluded.web_url,
-                        is_draft = excluded.is_draft
-                    """,
-                    (
-                        mr.id,
-                        mr.iid,
-                        mr.project_id,
-                        mr.author_id,
-                        mr.title,
-                        mr.state,
-                        mr.release_tag,
-                        mr.created_at,
-                        mr.updated_at,
-                        mr.merged_at,
-                        mr.closed_at,
-                        mr.target_branch,
-                        mr.source_branch,
-                        mr.web_url,
-                        int(mr.is_draft),
-                    ),
-                )
-
-            # 5. Diffs
-            diff_ids: set[str] = set()
-            for idx, diff in enumerate(dataset.diffs):
-                did = diff.id or f"{diff.mr_id}:{diff.file_path}:{idx}"
-                diff_ids.add(did)
-                conn.execute(
-                    """
-                    INSERT INTO diffs (id, mr_id, file_path, additions, deletions, change_type)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        mr_id = excluded.mr_id,
-                        file_path = excluded.file_path,
-                        additions = excluded.additions,
-                        deletions = excluded.deletions,
-                        change_type = excluded.change_type
-                    """,
-                    (did, diff.mr_id, diff.file_path, diff.additions, diff.deletions, diff.change_type),
-                )
-
-            # 6. Discussions & notes (optional FR-4 sections)
-            notes = dataset.flattened_notes()
-            notes_count_by_disc: dict[str, int] = {}
-            for note in notes:
-                if note.discussion_id:
-                    notes_count_by_disc[note.discussion_id] = (
-                        notes_count_by_disc.get(note.discussion_id, 0) + 1
-                    )
-
-            disc_ids: set[str] = set()
-            disc_mr_map: dict[str, int] = {}
-            for disc in dataset.discussions or []:
-                disc_ids.add(disc.id)
-                disc_mr_map[disc.id] = disc.mr_id
-                conn.execute(
-                    """
-                    INSERT INTO discussions (
-                        id, mr_id, individual_note, resolvable, resolved,
-                        resolved_by_id, resolved_at, created_at, notes_count
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        mr_id = excluded.mr_id,
-                        individual_note = excluded.individual_note,
-                        resolvable = excluded.resolvable,
-                        resolved = excluded.resolved,
-                        resolved_by_id = excluded.resolved_by_id,
-                        resolved_at = excluded.resolved_at,
-                        created_at = excluded.created_at,
-                        notes_count = excluded.notes_count
-                    """,
-                    (
-                        disc.id,
-                        disc.mr_id,
-                        int(disc.individual_note),
-                        int(disc.resolvable),
-                        int(disc.resolved),
-                        disc.resolved_by_id,
-                        disc.resolved_at,
-                        disc.created_at,
-                        notes_count_by_disc.get(disc.id, 0),
-                    ),
-                )
-
-            note_ids: set[str] = set()
-            for note in notes:
-                if not note.discussion_id:
-                    continue
-                note_ids.add(note.id)
-                mr_id = note.mr_id if note.mr_id is not None else disc_mr_map[note.discussion_id]
-                conn.execute(
-                    """
-                    INSERT INTO discussion_notes (
-                        id, discussion_id, mr_id, author_id, body, system,
-                        resolvable, resolved, resolved_by_id, resolved_at,
-                        created_at, updated_at
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(id) DO UPDATE SET
-                        discussion_id = excluded.discussion_id,
-                        mr_id = excluded.mr_id,
-                        author_id = excluded.author_id,
-                        body = excluded.body,
-                        system = excluded.system,
-                        resolvable = excluded.resolvable,
-                        resolved = excluded.resolved,
-                        resolved_by_id = excluded.resolved_by_id,
-                        resolved_at = excluded.resolved_at,
-                        created_at = excluded.created_at,
-                        updated_at = excluded.updated_at
-                    """,
-                    (
-                        note.id,
-                        note.discussion_id,
-                        mr_id,
-                        note.author_id,
-                        note.body,
-                        int(note.system),
-                        int(note.resolvable),
-                        int(note.resolved),
-                        note.resolved_by_id,
-                        note.resolved_at,
-                        note.created_at,
-                        note.updated_at,
-                    ),
-                )
-
-            # 7. Pipeline results (optional FR-4 section; multiple runs per MR supported)
-            pipe_ids: set[str] = set()
-            for idx, pipe in enumerate(dataset.pipelines or []):
-                pid = pipe.id or f"{pipe.mr_id}:run:{idx}"
-                pipe_ids.add(pid)
-                conn.execute(
-                    """
-                    INSERT INTO pipeline_results (
-                        id, mr_id, pipeline_ref, status, lint_status, tests_status,
-                        sast_status, duration_seconds, created_at, finished_at, is_latest
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-                    ON CONFLICT(id) DO UPDATE SET
-                        mr_id = excluded.mr_id,
-                        pipeline_ref = excluded.pipeline_ref,
-                        status = excluded.status,
-                        lint_status = excluded.lint_status,
-                        tests_status = excluded.tests_status,
-                        sast_status = excluded.sast_status,
-                        duration_seconds = excluded.duration_seconds,
-                        created_at = excluded.created_at,
-                        finished_at = excluded.finished_at
-                    """,
-                    (
-                        pid,
-                        pipe.mr_id,
-                        pipe.pipeline_ref,
-                        pipe.status,
-                        pipe.resolved_lint_status(),
-                        pipe.resolved_tests_status(),
-                        pipe.resolved_sast_status(),
-                        pipe.duration_seconds,
-                        pipe.created_at,
-                        pipe.finished_at,
-                    ),
-                )
-
-            # 8. Prune records absent from the new snapshot (child -> parent order)
-            if not reload_all:
-                _prune_missing(conn, "discussion_notes", "id", note_ids)
-                _prune_missing(conn, "discussions", "id", disc_ids)
-                _prune_missing(conn, "pipeline_results", "id", pipe_ids)
-                _prune_missing(conn, "diffs", "id", diff_ids)
-                _prune_missing(conn, "merge_requests", "id", mr_ids)
-                _prune_missing(conn, "releases", "tag", release_tags)
-                _prune_missing(conn, "projects", "id", project_ids)
-                _prune_missing(conn, "users", "id", user_ids)
-
-            _recompute_latest_pipelines(conn)
-
-            # 9. Metadata & DQ audit log
-            now = utc_now_iso()
-            set_schema_meta(conn, "contract_version", CONTRACT_VERSION)
-            set_schema_meta(conn, "source_file", source_file)
-            set_schema_meta(conn, "source_sha256", source_sha256)
-            set_schema_meta(conn, "loaded_at", now)
-
-            conn.execute(
-                """
-                INSERT INTO dq_reports (run_at, source_file, blocking_count, warning_count, report_json)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (
-                    now,
-                    source_file,
-                    len(report.errors),
-                    len(report.warnings),
-                    json.dumps(report.to_dict(), ensure_ascii=False),
-                ),
+    changed = 0
+    for mr in data.merge_requests:
+        stored = {
+            row["file_path"]
+            for row in conn.execute("SELECT file_path FROM mr_changes WHERE mr_id = ?", (mr.id,))
+        }
+        for diff in diffs[mr.iid]:
+            changed += _upsert(
+                conn,
+                "mr_changes",
+                ("mr_id", "file_path"),
+                {
+                    "mr_id": mr.id,
+                    "file_path": diff.file_path,
+                    "file_ext": PurePosixPath(diff.file_path).suffix.lstrip(".").lower(),
+                    "added_lines": diff.added_lines,
+                    "removed_lines": diff.removed_lines,
+                },
             )
+        # файл пропал из diff этого MR в новом срезе
+        for path in stored - {d.file_path for d in diffs[mr.iid]}:
+            changed += conn.execute(
+                "DELETE FROM mr_changes WHERE mr_id = ? AND file_path = ?", (mr.id, path)
+            ).rowcount
+    return changed
 
-            counts = {
-                table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                for table in (
-                    "users",
-                    "projects",
-                    "releases",
-                    "merge_requests",
-                    "diffs",
-                    "discussions",
-                    "discussion_notes",
-                    "pipeline_results",
-                    "actor_overrides",
-                )
+
+def _pipeline_id(mr_iid: int, run_seq: int) -> str:
+    """Синтетический стабильный ключ запуска: в исходных данных id запуска нет."""
+    return f"pipeline:{mr_iid}:{run_seq}"
+
+
+def _pipeline_rows(data: Dataset) -> list[dict]:
+    """Строки pipeline_results с run_seq по порядку в файле и признаком is_latest."""
+    rows: list[dict] = []
+    seen: Counter = Counter()
+    latest: dict[int, str] = {}
+    for pipe in data.pipelines:
+        seen[pipe.mr_iid] += 1
+        run_seq = seen[pipe.mr_iid]
+        pipeline_id = _pipeline_id(pipe.mr_iid, run_seq)
+        latest[pipe.mr_iid] = pipeline_id  # последний по run_seq
+        rows.append(
+            {
+                "pipeline_id": pipeline_id,
+                "mr_iid": pipe.mr_iid,
+                "run_seq": run_seq,
+                "status": pipe.status,
+                "lint_status": pipe.lint_status,
+                "test_status": pipe.test_status,
+                "sast_status": pipe.sast_status,
             }
-            conn.commit()
-            return report, counts
-        except Exception:
-            conn.rollback()
-            raise
+        )
+    for row in rows:
+        row["is_latest"] = int(latest[row["mr_iid"]] == row["pipeline_id"])
+    return rows
+
+
+def _load_discussions(conn: sqlite3.Connection, data: Dataset) -> int:
+    mr_id_by_iid = {m.iid: m.id for m in data.merge_requests}
+    return sum(
+        _upsert(
+            conn,
+            "discussions",
+            ("discussion_id",),
+            {
+                "discussion_id": d.id,
+                "mr_id": mr_id_by_iid[d.mr_iid],
+                "individual_note": int(d.individual_note),
+                "notes_count": len(d.notes),
+            },
+        )
+        for d in data.discussions
+    )
+
+
+def _load_discussion_notes(conn: sqlite3.Connection, data: Dataset) -> int:
+    mr_id_by_iid = {m.iid: m.id for m in data.merge_requests}
+    changed = 0
+    for d in data.discussions:
+        for note in d.notes:
+            resolved_by = note.resolved_by
+            changed += _upsert(
+                conn,
+                "discussion_notes",
+                ("note_id",),
+                {
+                    "note_id": note.id,
+                    "discussion_id": d.id,
+                    "mr_id": mr_id_by_iid[d.mr_iid],
+                    "author_id": note.author.id,
+                    "author_username": note.author.username,
+                    "body": note.body,
+                    "created_at": db.utc_iso(note.created_at),
+                    "is_system": int(note.system),
+                    "resolvable": int(note.resolvable),
+                    "resolved": int(note.resolved),
+                    "resolved_by_id": resolved_by.id if resolved_by else None,
+                    "resolved_by_username": resolved_by.username if resolved_by else None,
+                },
+            )
+    return changed
+
+
+def _load_pipelines(conn: sqlite3.Connection, data: Dataset) -> int:
+    mr_id_by_iid = {m.iid: m.id for m in data.merge_requests}
+    changed = 0
+    for row in _pipeline_rows(data):
+        changed += _upsert(
+            conn,
+            "pipeline_results",
+            ("pipeline_id",),
+            {
+                "pipeline_id": row["pipeline_id"],
+                "mr_id": mr_id_by_iid[row["mr_iid"]],
+                "run_seq": row["run_seq"],
+                "status": row["status"],
+                "lint_status": row["lint_status"],
+                "test_status": row["test_status"],
+                "sast_status": row["sast_status"],
+                "is_latest": row["is_latest"],
+            },
+        )
+    return changed
+
+
+def _delete_missing(conn: sqlite3.Connection, data: Dataset) -> Counter:
+    """Удалить записи, которых нет в файле. Вернуть число удалённых по таблицам."""
+    removed: Counter = Counter()
+    # FR-4: треды, комментарии и запуски проверок, пропавшие из среза.
+    # Комментарии удаляются раньше тредов, чтобы счётчики не задваивались.
+    note_ids = {note.id for d in data.discussions for note in d.notes}
+    for (note_id,) in conn.execute("SELECT note_id FROM discussion_notes").fetchall():
+        if note_id not in note_ids:
+            removed["discussion_notes"] += conn.execute(
+                "DELETE FROM discussion_notes WHERE note_id = ?", (note_id,)
+            ).rowcount
+    disc_ids = {d.id for d in data.discussions}
+    for (disc_id,) in conn.execute("SELECT discussion_id FROM discussions").fetchall():
+        if disc_id not in disc_ids:
+            removed["discussions"] += conn.execute(
+                "DELETE FROM discussions WHERE discussion_id = ?", (disc_id,)
+            ).rowcount
+    pipe_ids = {row["pipeline_id"] for row in _pipeline_rows(data)}
+    for (pipeline_id,) in conn.execute("SELECT pipeline_id FROM pipeline_results").fetchall():
+        if pipeline_id not in pipe_ids:
+            removed["pipeline_results"] += conn.execute(
+                "DELETE FROM pipeline_results WHERE pipeline_id = ?", (pipeline_id,)
+            ).rowcount
+
+    mr_keys = {(m.project_id, m.iid) for m in data.merge_requests}
+    for row in conn.execute("SELECT mr_id, project_id, iid FROM merge_requests").fetchall():
+        if (row["project_id"], row["iid"]) not in mr_keys:
+            for table in ("mr_changes", "merge_requests"):
+                removed[table] += conn.execute(
+                    f"DELETE FROM {table} WHERE mr_id = ?", (row["mr_id"],)
+                ).rowcount
+
+    references = (
+        ("releases", "tag", {r.tag for r in data.releases}, ""),
+        ("projects", "project_id", {p.id for p in data.projects}, ""),
+        # актор с ручным решением остаётся, чтобы решение не потерялось
+        ("actors", "actor_id", {u.id for u in data.users}, " WHERE is_manual = 0"),
+    )
+    for table, column, keys, condition in references:
+        for (key,) in conn.execute(f"SELECT {column} FROM {table}{condition}").fetchall():
+            if key not in keys:
+                removed[table] += conn.execute(
+                    f"DELETE FROM {table} WHERE {column} = ?", (key,)
+                ).rowcount
+    return +removed  # без нулевых счётчиков
+
+
+def _delete_facts(conn: sqlite3.Connection) -> int:
+    """Очистка для --reload. Акторы, их решения и журнал не трогаются."""
+    return sum(
+        conn.execute(f"DELETE FROM {table}").rowcount
+        for table in (
+            "discussion_notes",
+            "discussions",
+            "pipeline_results",
+            "mr_changes",
+            "merge_requests",
+            "releases",
+            "projects",
+        )
+    )
+
+
+def _warnings(conn: sqlite3.Connection, data: Dataset, removed: Counter) -> list[str]:
+    warnings = []
+    if removed:
+        counts = ", ".join(f"{table}={count}" for table, count in removed.items())
+        warnings.append(f"Удалены записи, которых нет в файле: {counts}")
+    in_source = {u.id for u in data.users}
+    kept = [
+        row["username"]
+        for row in conn.execute("SELECT actor_id, username FROM actors WHERE is_manual = 1")
+        if row["actor_id"] not in in_source
+    ]
+    if kept:
+        warnings.append(
+            "Нет в файле, но сохранены из-за ручной переклассификации: " + ", ".join(kept)
+        )
+    return warnings
+
+
+def _write_meta(conn: sqlite3.Connection, report: dict, data_changed: bool) -> None:
+    meta = {
+        "source_file": report["source_file"],
+        "source_sha256": report["source_sha256"],
+        "contract_version": CONTRACT_VERSION,
+        "dq_status": report["status"],
+        "dq_error_count": str(report["error_count"]),
+    }
+    stored = db.read_meta(conn)
+    # loaded_at меняется только вместе с данными: повторный запуск не трогает БД
+    if data_changed or any(stored.get(key) != value for key, value in meta.items()):
+        meta["loaded_at"] = db.utc_now()
+        for key, value in meta.items():
+            _upsert(conn, "meta", ("key",), {"key": key, "value": value})
+
+
+def load(
+    source: str | Path = DEFAULT_SOURCE,
+    db_path: str | Path = DEFAULT_DB,
+    report_path: str | Path | None = DEFAULT_DQ_REPORT,
+    reload: bool = False,
+) -> dict:
+    """Проверить файл и загрузить его в БД. Вернуть сводку."""
+    source = Path(source)
+    data, report = dq_checks.check_source(source.read_bytes(), source.name)
+    if report_path is not None:
+        dq_checks.write_report(report, report_path)
+    if data is None or report["status"] != "passed":
+        raise DataQualityError(report)
+
+    conn = db.connect(db_path)
+    try:
+        db.apply_schema(conn)
+        with db.transaction(conn):
+            # ссылки проверяются при COMMIT: переименованный тег меняется в два шага
+            conn.execute("PRAGMA defer_foreign_keys = ON")
+            removed = _delete_missing(conn, data)
+            changed = sum(removed.values())
+            if reload:
+                changed += _delete_facts(conn)
+            changed += _load_actors(conn, data, report["source_sha256"])
+            changed += _load_projects(conn, data)
+            changed += _load_releases(conn, data)
+            changed += _load_merge_requests(conn, data)
+            changed += _load_changes(conn, data)
+            changed += _load_discussions(conn, data)
+            changed += _load_discussion_notes(conn, data)
+            changed += _load_pipelines(conn, data)
+            _write_meta(conn, report, data_changed=changed > 0)
+            warnings = _warnings(conn, data, removed)
+        rows = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
+        fr4_rows = {
+            t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in FR4_TABLES
+        }
     finally:
         conn.close()
 
+    return {
+        "db_path": str(db_path),
+        "source_sha256": report["source_sha256"],
+        "changed_rows": changed,
+        "rows": rows,
+        "fr4_rows": fr4_rows,
+        "warnings": warnings,
+    }
+
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Load JSON dataset into SQLite (Contract 1.1.0)")
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT_PATH, help="Path to source JSON")
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH, help="Path to target SQLite DB")
-    parser.add_argument(
-        "--reload",
-        action="store_true",
-        help="Full reload of snapshot tables while preserving actor_overrides",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Validate and run DQ checks without writing to SQLite",
-    )
-    parser.add_argument(
-        "--strict-warnings",
-        action="store_true",
-        help="Return non-zero exit code if warnings are present",
-    )
+    parser = argparse.ArgumentParser(description="Загрузка данных UC-4 в SQLite")
+    parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--report", type=Path, default=DEFAULT_DQ_REPORT)
+    parser.add_argument("--reload", action="store_true", help="полная перезагрузка фактов")
     args = parser.parse_args(argv)
 
-    if not args.input.exists():
-        print(f"ERROR: input file not found: {args.input}", file=sys.stderr)
+    if not args.source.is_file():
+        print(f"Нет файла с данными: {args.source}", file=sys.stderr)
+        return 2
+
+    try:
+        summary = load(args.source, args.db, args.report, args.reload)
+    except DataQualityError as error:
+        print(error, file=sys.stderr)
+        print("База данных не изменена.", file=sys.stderr)
+        return 1
+    except sqlite3.IntegrityError as error:
+        print(f"Файл конфликтует с данными в БД: {error}", file=sys.stderr)
+        print("База данных не изменена. Попробуйте запустить с --reload.", file=sys.stderr)
         return 1
 
-    dataset = load_dataset_json(args.input)
-    report, counts = load_dataset_into_db(
-        dataset=dataset,
-        db_path=args.db,
-        source_file=str(args.input),
-        source_sha256=_sha256_file(args.input),
-        reload_all=args.reload,
-        dry_run=args.dry_run,
-    )
-    print(_format_report(report))
-    if report.has_blocking_errors:
-        print("ABORTED: blocking DQ errors found, database was not modified.", file=sys.stderr)
-        return 1
-    if not args.dry_run:
-        print(f"Loaded into {args.db} (contract v{CONTRACT_VERSION}): {counts}")
-    if args.strict_warnings and report.warnings:
-        return 1
+    print(f"БД: {summary['db_path']}")
+    print(f"SHA-256 источника: {summary['source_sha256']}")
+    print("Строк: " + ", ".join(f"{k}={v}" for k, v in summary["rows"].items()))
+    print("Строк FR-4: " + ", ".join(f"{k}={v}" for k, v in summary["fr4_rows"].items()))
+    print(f"Изменено строк: {summary['changed_rows']}")
+    for warning in summary["warnings"]:
+        print(f"ВНИМАНИЕ: {warning}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
