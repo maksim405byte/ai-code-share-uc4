@@ -540,23 +540,19 @@ def test_failed_load_rolls_back_schema_migration(tmp_path):
                 actor_id             INTEGER PRIMARY KEY,
                 username             TEXT NOT NULL UNIQUE,
                 name                 TEXT,
-                actor_type           TEXT NOT NULL,
+                actor_type           TEXT NOT NULL CHECK (actor_type IN ('human')),
                 role                 TEXT,
                 classification_basis TEXT NOT NULL,
                 source_actor_type    TEXT,
                 is_manual            INTEGER NOT NULL DEFAULT 0
             );
-            INSERT INTO actors
-                (actor_id, username, name, actor_type, role, classification_basis,
-                 source_actor_type, is_manual)
-            VALUES (999, 'alice', 'Занято', 'human', NULL, 'test', 'human', 1);
             """
         )
         conn.commit()
     finally:
         conn.close()
 
-    data = raw_fixture()  # пользователь alice id=1 даст конфликт UNIQUE(username)
+    data = raw_fixture()  # ai_agent нарушит CHECK старой таблицы actors
     source = write_source(tmp_path / "conflict.json", data)
     with pytest.raises(sqlite3.IntegrityError):
         load(source, db_path, tmp_path / "dq.json")
@@ -570,7 +566,7 @@ def test_failed_load_rolls_back_schema_migration(tmp_path):
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'")
         }
         assert "v_thread_facts" not in views
-        assert rows(conn, "SELECT actor_id, username FROM actors") == [(999, "alice")]
+        assert rows(conn, "SELECT COUNT(*) FROM actors") == [(0,)]
     finally:
         conn.close()
 
@@ -582,3 +578,102 @@ def test_negative_user_id_is_rejected():
     failed = {c["id"] for c in report["checks"] if c["status"] == "failed"}
     assert report["status"] == "failed"
     assert "actor_reserved_values" in failed
+
+
+@pytest.mark.parametrize("reload", [False, True])
+def test_archived_manual_actor_username_conflict_is_resolved_on_later_load(
+    tmp_path, reload
+):
+    db_path = tmp_path / "test.db"
+    data = raw_fixture()
+    load(write_source(tmp_path / "base.json", data), db_path, tmp_path / "dq0.json")
+    conn = db.connect(db_path)
+    try:
+        assert reclassify(conn, "ci-bot", "ai_agent", "Подтверждено")
+    finally:
+        conn.close()
+
+    # Пользователь id=4 сменил username: ручная классификация уходит в архив.
+    data2 = raw_fixture()
+    data2["users"][3]["username"] = "new-bot"
+    load(write_source(tmp_path / "renamed.json", data2), db_path, tmp_path / "dq1.json")
+    conn = db.connect(db_path)
+    try:
+        archived_id = rows(
+            conn,
+            "SELECT actor_id FROM actors WHERE username = 'ci-bot' AND is_manual = 1",
+        )[0][0]
+        assert archived_id < 0
+    finally:
+        conn.close()
+
+    # В следующем срезе снова появляется пользователь с именем ci-bot.
+    data3 = raw_fixture()
+    data3["users"][3]["username"] = "new-bot"
+    data3["users"].append(
+        {
+            "id": 5,
+            "username": "ci-bot",
+            "name": "Новый CI",
+            "actor_type": "human",
+            "role": None,
+        }
+    )
+    source3 = write_source(tmp_path / "ci-bot-returns.json", data3)
+    summary = load(source3, db_path, tmp_path / "dq2.json", reload=reload)
+    assert any("переименован" in w for w in summary["warnings"])
+
+    conn = db.connect(db_path)
+    try:
+        assert rows(
+            conn,
+            "SELECT username, actor_type, is_manual, in_source FROM actors"
+            " WHERE actor_id = 5",
+        ) == [("ci-bot", "human", 0, 1)]
+        archived = rows(
+            conn,
+            "SELECT actor_id, username, actor_type, is_manual, in_source"
+            " FROM actors WHERE is_manual = 1",
+        )
+        assert len(archived) == 1
+        actor_id, username, actor_type, is_manual, in_source = archived[0]
+        assert actor_id == archived_id
+        assert username != "ci-bot"
+        assert username.startswith("ci-bot#")
+        assert (actor_type, is_manual, in_source) == ("ai_agent", 1, 0)
+        assert rows(
+            conn,
+            "SELECT actor_id, old_type, new_type, reason FROM actor_classification_log",
+        ) == [(archived_id, "unknown", "ai_agent", "Подтверждено")]
+    finally:
+        conn.close()
+
+
+def test_one_known_and_one_unknown_resolver_is_unknown_resolver(tmp_path):
+    data = raw_fixture()
+    # disc-7: один подтверждённый автор разрешения и один отсутствующий в users.
+    data["discussions"][6]["notes"][1]["resolved_by"] = {
+        "id": 99,
+        "username": "external",
+    }
+
+    report = check(data)
+    assert report["status"] == "passed"
+    assert "thread_resolver_ambiguous" not in warning_ids(report)
+    assert report["info"]["ambiguous_resolver_threads"] == 0
+    assert report["info"]["unknown_resolver_threads"] == 2
+
+    source = write_source(tmp_path / "source.json", data)
+    db_path = tmp_path / "test.db"
+    load(source, db_path, tmp_path / "dq.json")
+
+    conn = db.connect(db_path)
+    try:
+        assert rows(
+            conn,
+            "SELECT resolved_by_id, resolved_by_known, resolver_state,"
+            " is_unknown_resolver, is_ambiguous_resolver, is_self_resolved"
+            " FROM v_thread_facts WHERE discussion_id = 'disc-7'",
+        ) == [(None, 0, "unknown_resolver", 1, 0, 0)]
+    finally:
+        conn.close()

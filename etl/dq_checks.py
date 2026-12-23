@@ -263,6 +263,7 @@ def resolved_by_consistency(data: Dataset) -> list[str]:
 
 
 def thread_resolver_ambiguous(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users if u.id != UNKNOWN_AUTHOR_ID}
     violations: list[str] = []
     for d in data.discussions:
         resolvers = {
@@ -273,6 +274,7 @@ def thread_resolver_ambiguous(data: Dataset) -> list[str]:
             and note.resolved
             and note.resolved_by is not None
             and note.resolved_by.id is not None
+            and note.resolved_by.id in known
         }
         if len(resolvers) > 1:
             violations.append(f"discussion {d.id}: несколько авторов разрешения {sorted(resolvers)}")
@@ -379,19 +381,24 @@ def _thread_counts(data: Dataset) -> dict:
         if not all(n.resolved for n in usable):
             continue
         resolved += 1
-        resolvers = {
+        confirmed = {
             n.resolved_by.id
             for n in usable
-            if n.resolved_by is not None and n.resolved_by.id is not None
+            if n.resolved_by is not None
+            and n.resolved_by.id is not None
+            and n.resolved_by.id in known_users
         }
-        missing_resolver = any(
-            n.resolved_by is None or n.resolved_by.id is None for n in usable
+        has_unknown = any(
+            n.resolved_by is None
+            or n.resolved_by.id is None
+            or n.resolved_by.id not in known_users
+            for n in usable
         )
-        if len(resolvers) > 1:
+        if len(confirmed) > 1:
             ambiguous_resolver += 1
-        elif missing_resolver or not resolvers <= known_users:
+        elif has_unknown or not confirmed:
             unknown_resolver += 1
-        elif resolvers and author_by_iid.get(d.mr_iid) in resolvers:
+        elif author_by_iid.get(d.mr_iid) in confirmed:
             self_resolved += 1
     pipeline_mrs: dict[int, int] = {}
     for p in data.pipelines:

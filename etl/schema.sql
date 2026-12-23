@@ -220,15 +220,18 @@ JOIN projects AS p ON p.project_id = m.project_id;
 --   eligible = 1: тред не individual_note и содержит хотя бы один
 --                 разрешаемый несистемный комментарий (resolvable=1, is_system=0).
 --   resolved = 1: eligible и все разрешаемые несистемные комментарии resolved=1.
---   resolved_by_id: однозначный автор разрешения; NULL при unresolved,
---                   unknown_resolver (нет resolved_by_id или его нет в actors)
---                   и ambiguous_resolver (разные авторы разрешения).
+--   Автор разрешения подтверждён, только если актор есть в текущем срезе
+--   (in_source = 1) и не является служебным actor_id = 0.
+--   resolver_state:
+--     resolved — все разрешённые комментарии разрешены одним подтверждённым автором;
+--     ambiguous_resolver — разрешены разными подтверждёнными авторами;
+--     unknown_resolver — хотя бы у одного разрешённого комментария автор не
+--       подтверждён (нет resolved_by, пустой id, нет в actors/срезе) при не более
+--       чем одном подтверждённом авторе.
+--   resolved_by_id: однозначный подтверждённый автор разрешения или NULL.
 --   is_self_resolved = 1 только при подтверждённом разрешении автором MR
 --                   (resolved_by_id = mr_author_id, оба — настоящие акторы из
 --                   текущего среза, а не служебный actor_id = 0).
--- Автор разрешения подтверждён, только если актор есть в текущем срезе
--- (in_source = 1) и не является служебным actor_id = 0. Иначе одинаковый
--- датасет в новой и ранее использованной БД давал бы разное покрытие E5.
 CREATE VIEW v_thread_facts AS
 WITH note_agg AS (
     SELECT n.discussion_id,
@@ -238,14 +241,19 @@ WITH note_agg AS (
            SUM(CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1 THEN 1 ELSE 0 END)
                                                                                AS resolved_notes_count,
            SUM(CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1
-                         AND n.resolved_by_id IS NULL THEN 1 ELSE 0 END)       AS resolved_without_resolver,
+                         AND ra.actor_id IS NULL THEN 1 ELSE 0 END)            AS unresolved_resolver_notes,
            COUNT(DISTINCT CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1
-                                THEN n.resolved_by_id END)                     AS distinct_resolver_ids,
+                                THEN ra.actor_id END)                          AS confirmed_resolver_count,
            MIN(CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1
-                     THEN n.resolved_by_id END)                                AS single_resolver_id,
+                     THEN ra.actor_id END)                                     AS single_confirmed_resolver_id,
            MIN(CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1
-                     THEN n.resolved_by_username END)                          AS single_resolver_username
+                     THEN ra.username END)                                     AS single_confirmed_resolver_username,
+           MIN(CASE WHEN n.resolvable = 1 AND n.is_system = 0 AND n.resolved = 1
+                     THEN ra.actor_type END)                                   AS single_confirmed_resolver_actor_type
     FROM discussion_notes AS n
+    LEFT JOIN actors AS ra ON ra.actor_id = n.resolved_by_id
+                          AND ra.actor_id <> 0
+                          AND ra.in_source = 1
     GROUP BY n.discussion_id
 ),
 base AS (
@@ -269,10 +277,11 @@ base AS (
            COALESCE(na.notes_count, 0)                  AS notes_count,
            COALESCE(na.resolvable_notes_count, 0)       AS resolvable_notes_count,
            COALESCE(na.resolved_notes_count, 0)         AS resolved_notes_count,
-           COALESCE(na.resolved_without_resolver, 0)    AS resolved_without_resolver,
-           COALESCE(na.distinct_resolver_ids, 0)        AS distinct_resolver_ids,
-           na.single_resolver_id,
-           na.single_resolver_username
+           COALESCE(na.unresolved_resolver_notes, 0)    AS unresolved_resolver_notes,
+           COALESCE(na.confirmed_resolver_count, 0)     AS confirmed_resolver_count,
+           na.single_confirmed_resolver_id,
+           na.single_confirmed_resolver_username,
+           na.single_confirmed_resolver_actor_type
     FROM discussions AS d
     JOIN merge_requests AS m ON m.mr_id = d.mr_id
     JOIN actors AS a ON a.actor_id = m.author_id
@@ -288,15 +297,29 @@ resolved AS (
            CASE WHEN b.eligible = 1
                      AND b.resolvable_notes_count > 0
                      AND b.resolved_notes_count = b.resolvable_notes_count
-                     AND b.resolved_without_resolver = 0
-                     AND b.distinct_resolver_ids = 1
-                THEN b.single_resolver_id ELSE NULL END AS unambiguous_resolver_id,
+                     AND b.unresolved_resolver_notes = 0
+                     AND b.confirmed_resolver_count = 1
+                THEN b.single_confirmed_resolver_id ELSE NULL END AS confirmed_resolver_id,
            CASE WHEN b.eligible = 1
                      AND b.resolvable_notes_count > 0
                      AND b.resolved_notes_count = b.resolvable_notes_count
-                     AND b.resolved_without_resolver = 0
-                     AND b.distinct_resolver_ids = 1
-                THEN b.single_resolver_username ELSE NULL END AS unambiguous_resolver_username
+                     AND b.unresolved_resolver_notes = 0
+                     AND b.confirmed_resolver_count = 1
+                THEN b.single_confirmed_resolver_username ELSE NULL END AS confirmed_resolver_username,
+           CASE WHEN b.eligible = 1
+                     AND b.resolvable_notes_count > 0
+                     AND b.resolved_notes_count = b.resolvable_notes_count
+                     AND b.unresolved_resolver_notes = 0
+                     AND b.confirmed_resolver_count = 1
+                THEN b.single_confirmed_resolver_actor_type ELSE NULL END AS confirmed_resolver_actor_type,
+           CASE WHEN b.eligible = 0 THEN 'not_eligible'
+                WHEN NOT (b.resolvable_notes_count > 0
+                          AND b.resolved_notes_count = b.resolvable_notes_count)
+                  THEN 'unresolved'
+                WHEN b.confirmed_resolver_count > 1 THEN 'ambiguous_resolver'
+                WHEN b.unresolved_resolver_notes = 0
+                     AND b.confirmed_resolver_count = 1 THEN 'resolved'
+                ELSE 'unknown_resolver' END             AS resolver_state
     FROM base AS b
 )
 SELECT r.discussion_id,
@@ -315,45 +338,29 @@ SELECT r.discussion_id,
        r.notes_count,
        r.resolvable_notes_count,
        r.resolved_notes_count,
-       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
-                 AND ru.actor_id IS NOT NULL
-            THEN r.unambiguous_resolver_id ELSE NULL END AS resolved_by_id,
-       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
-                 AND ru.actor_id IS NOT NULL
-            THEN r.unambiguous_resolver_username ELSE NULL END AS resolved_by_username,
-       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
-                 AND ru.actor_id IS NOT NULL
-            THEN ru.actor_type ELSE NULL END             AS resolved_by_actor_type,
-       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
-                 AND ru.actor_id IS NOT NULL
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
+            THEN r.confirmed_resolver_id ELSE NULL END AS resolved_by_id,
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
+            THEN r.confirmed_resolver_username ELSE NULL END AS resolved_by_username,
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
+            THEN r.confirmed_resolver_actor_type ELSE NULL END AS resolved_by_actor_type,
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
             THEN 1 ELSE 0 END                            AS resolved_by_known,
-       CASE WHEN r.eligible = 0 THEN 'not_eligible'
-            WHEN r.resolved = 0 THEN 'unresolved'
-            WHEN r.unambiguous_resolver_id IS NULL THEN
-                 CASE WHEN r.distinct_resolver_ids > 1 THEN 'ambiguous_resolver'
-                      ELSE 'unknown_resolver' END
-            WHEN ru.actor_id IS NULL THEN 'unknown_resolver'
-            ELSE 'resolved' END                          AS resolver_state,
-       CASE WHEN r.resolved = 1 AND r.unambiguous_resolver_id IS NOT NULL
-                 AND r.unambiguous_resolver_id <> 0
+       r.resolver_state,
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
+                 AND r.confirmed_resolver_id = r.mr_author_id
                  AND r.mr_author_id <> 0
-                 AND ru.actor_id IS NOT NULL
-                 AND r.unambiguous_resolver_id = r.mr_author_id
             THEN 1 ELSE 0 END                            AS is_self_resolved,
-       CASE WHEN r.resolved = 1 AND ru.actor_id IS NOT NULL
-                 AND r.unambiguous_resolver_id <> r.mr_author_id
+       CASE WHEN r.resolved = 1 AND r.confirmed_resolver_id IS NOT NULL
+                 AND r.confirmed_resolver_id <> r.mr_author_id
             THEN 1 ELSE 0 END                            AS is_external_resolved,
        CASE WHEN r.eligible = 1 AND r.resolved = 1
-                 AND r.distinct_resolver_ids <= 1
-                 AND (r.unambiguous_resolver_id IS NULL OR ru.actor_id IS NULL)
+                 AND r.resolver_state = 'unknown_resolver'
             THEN 1 ELSE 0 END                            AS is_unknown_resolver,
        CASE WHEN r.eligible = 1 AND r.resolved = 1
-                 AND r.distinct_resolver_ids > 1
+                 AND r.resolver_state = 'ambiguous_resolver'
             THEN 1 ELSE 0 END                            AS is_ambiguous_resolver
-FROM resolved AS r
-LEFT JOIN actors AS ru ON ru.actor_id = r.unambiguous_resolver_id
-                      AND ru.actor_id <> 0
-                      AND ru.in_source = 1;
+FROM resolved AS r;
 
 -- Одна строка = MR: последний запуск проверок или статус missing, если
 -- pipeline у MR нет. История всех запусков остаётся в pipeline_results.

@@ -187,6 +187,8 @@ def _migrate_reserved_actors(
     не пересекаются с будущими id GitLab, поэтому классификация не перейдёт
     другому пользователю. Если положительный id с ручным решением уже занят
     во входном датасете другим username, старую строку тоже переносим в архив.
+    На каждой загрузке также переименовываем архивных/ручных акторов вне среза,
+    чей username снова появился во входном датасете.
     """
     rows = conn.execute("SELECT * FROM actors ORDER BY actor_id").fetchall()
     source_users = {u.id: u for u in data.users}
@@ -207,6 +209,15 @@ def _migrate_reserved_actors(
         user = source_users.get(row["actor_id"])
         if user is not None and row["is_manual"] and row["username"] != user.username:
             conflicts.append(("identity", row))
+            continue
+        # Ручной/архивный актор вне текущего среза не должен занимать username,
+        # который появился во входном датасете: переименовываем его при каждой загрузке.
+        if (
+            row["is_manual"]
+            and row["actor_id"] not in source_users
+            and row["username"] in source_usernames
+        ):
+            conflicts.append(("username", row))
     if not conflicts:
         return 0, []
 
@@ -265,8 +276,7 @@ def _migrate_reserved_actors(
         if new_username != row["username"]:
             warnings.append(
                 f"Пользователь actor_id={new_id} переименован из {row['username']!r}"
-                f" в {new_username!r}: имя {UNKNOWN_AUTHOR_USERNAME!r} зарезервировано"
-                " или занято во входном датасете"
+                f" в {new_username!r}: имя занято во входном датасете или зарезервировано"
             )
     return changed, warnings
 
