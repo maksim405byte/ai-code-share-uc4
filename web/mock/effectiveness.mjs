@@ -95,7 +95,7 @@ function summarize(rows, label, weights) {
       ? 0
       : value === null
         ? null
-        : (weights[i] * (i === 2 || i === 3 ? 100 - value : value)) / sum,
+        : (weights[i] / sum) * (i === 2 || i === 3 ? 100 - value : value),
   )
   const score = incomplete ? null : contributions.reduce((a, b) => a + b, 0)
   return {
@@ -130,7 +130,17 @@ export function report({ filters, weights }) {
       return summary
     })
   }
+  // В профиле сохраняем ограничения проекта, роли и периода для всех групп.
+  const cohort = select({ ...filters, actor: '', type: '' })
+  const comparison = groups.type.map(({ label }) =>
+    summarize(
+      cohort.filter((m) => m.type === label),
+      label,
+      weights,
+    ),
+  )
   return {
+    comparison,
     catalog,
     groups,
     filters,
