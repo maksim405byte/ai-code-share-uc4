@@ -38,6 +38,15 @@ export default function ReportPage() {
     coverage: 'merged',
     measure: 'churn',
   })
+  const [releases, setReleases] = useState<string[]>([])
+  const fixedCoverage = demo && filter.release !== 'all'
+  function selectRelease(release: string) {
+    set({
+      ...filter,
+      release,
+      coverage: demo && release !== 'all' ? 'merged' : filter.coverage,
+    })
+  }
   const [report, show] = useState<Report>()
   const [error, fail] = useState('')
   const [detail, open] = useState<Detail>()
@@ -49,7 +58,9 @@ export default function ReportPage() {
     fail('')
     load(filter, c.signal)
       .then((r) => {
-        if (!c.signal.aborted) show(r)
+        if (c.signal.aborted) return
+        setReleases(r.trend.map((point) => point.release_tag))
+        show(r)
       })
       .catch((e) => {
         if (!c.signal.aborted) fail(e.message)
@@ -112,15 +123,11 @@ export default function ReportPage() {
           Релиз
           <select
             value={filter.release}
-            onChange={(e) => set({ ...filter, release: e.target.value })}
+            disabled={!releases.length}
+            onChange={(e) => selectRelease(e.target.value)}
           >
             <option value="all">Все релизы</option>
-            {(
-              report?.trend.map((p) => p.release_tag) ?? [
-                ...Array.from({ length: 6 }, (_, i) => 'v1.' + (i + 1) + '.0'),
-                'unreleased',
-              ]
-            ).map((t) => (
+            {releases.map((t) => (
               <option key={t} value={t}>
                 {releaseName(t)}
               </option>
@@ -130,6 +137,8 @@ export default function ReportPage() {
         <label>
           Охват
           <select
+            disabled={fixedCoverage}
+            aria-describedby={fixedCoverage ? 'coverage-note' : undefined}
             value={filter.coverage}
             onChange={(e) =>
               set({ ...filter, coverage: e.target.value as Filter['coverage'] })
@@ -155,6 +164,12 @@ export default function ReportPage() {
           </select>
         </label>
       </section>
+      {fixedCoverage && (
+        <aside id="coverage-note">
+          В выбранном срезе учитываются только влитые MR. Чтобы включить «Все
+          MR», выберите «Все релизы».
+        </aside>
+      )}
       {error ? (
         <p role="alert">
           {error} <button onClick={() => retry(attempt + 1)}>Повторить</button>
@@ -225,7 +240,7 @@ export default function ReportPage() {
                   <button
                     key={p.release_tag}
                     aria-pressed={filter.release === p.release_tag}
-                    onClick={() => set({ ...filter, release: p.release_tag })}
+                    onClick={() => selectRelease(p.release_tag)}
                   >
                     <b>{pct(p.shares.ai_agent)}</b>
                     <ResponsiveContainer width="100%" height={87}>

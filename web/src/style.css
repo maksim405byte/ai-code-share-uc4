@@ -401,3 +401,8 @@ dialog .heading {
     break-inside: auto;
   }
 }
+
+.filters select:disabled {
+  color: var(--muted);
+  cursor: default;
+}
