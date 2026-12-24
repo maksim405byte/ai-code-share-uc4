@@ -17,12 +17,21 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from etl.classify import classify
-from etl.config import CONTRACT_VERSION, DEFAULT_DQ_REPORT, DEFAULT_SOURCE
-from etl.models import Dataset, MergeRequest
+from etl.config import (
+    CHECK_STATUSES,
+    CONTRACT_VERSION,
+    DEFAULT_DQ_REPORT,
+    DEFAULT_SOURCE,
+    PIPELINE_STATUSES,
+    UNKNOWN_AUTHOR_ID,
+    UNKNOWN_AUTHOR_USERNAME,
+)
+from etl.models import Dataset, Discussion, MergeRequest
 
 MAX_LISTED = 50  # в отчёт попадают первые N нарушений, violation_count содержит все
 # значения параметра «релиз» в расчётном ядре, тегом релиза быть не могут
 RESERVED_TAGS = ("unreleased", "all")
+ERROR, WARNING = "error", "warning"  # ошибка отменяет загрузку, предупреждение нет
 
 
 def _mr(mr: MergeRequest) -> str:
@@ -90,12 +99,23 @@ def mr_files_match_diffs(data: Dataset) -> list[str]:
     ]
 
 
-def mr_author_exists(data: Dataset) -> list[str]:
+def mr_author_known(data: Dataset) -> list[str]:
+    """Автор не указан или не найден: по правилу 5 ТЗ такой MR относится к «неизвестно»."""
     known = {u.id for u in data.users}
+    violations = []
+    for m in data.merge_requests:
+        if m.author_id is None:
+            violations.append(f"{_mr(m)}: автор не указан")
+        elif m.author_id not in known:
+            violations.append(f"{_mr(m)}: author.id={m.author_id} нет в users")
+    return violations
+
+
+def actor_reserved_values(data: Dataset) -> list[str]:
     return [
-        f"{_mr(m)}: author.id={m.author.id}"
-        for m in data.merge_requests
-        if m.author.id not in known
+        f"user id={u.id} username={u.username!r}: значения зарезервированы для служебного актора"
+        for u in data.users
+        if u.id <= UNKNOWN_AUTHOR_ID or u.username == UNKNOWN_AUTHOR_USERNAME
     ]
 
 
@@ -162,32 +182,238 @@ def merged_not_after_release(data: Dataset) -> list[str]:
     ]
 
 
-CHECKS: list[tuple[Callable[[Dataset], list[str]], str]] = [
-    (unique_reference_keys, "Ключи справочников и id MR уникальны"),
-    (mr_key_unique, "Пара (project_id, iid) уникальна"),
-    (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)"),
-    (diff_mr_exists, "Каждый diff ссылается на существующий MR"),
-    (mr_has_diff, "У каждого MR есть diff"),
-    (diff_pair_unique, "Пары (mr_iid, file_path) без дублей"),
-    (diff_lines_non_negative, "Число строк не отрицательное"),
-    (mr_files_match_diffs, "Список files MR совпадает с путями в diff"),
-    (mr_author_exists, "Автор каждого MR существует"),
-    (project_refs_exist, "Ссылки на проекты существуют"),
-    (mr_release_exists, "Релиз каждого MR существует"),
-    (release_tag_not_reserved, "Тег релиза не равен unreleased или all"),
-    (release_tag_only_merged, "MR с release_tag имеют статус merged"),
-    (merged_at_matches_state, "merged_at заполнен только у merged"),
-    (merged_not_after_release, "merged_at не позже released_at"),
+def _mr_label(data: Dataset, mr_iid: int) -> str:
+    for m in data.merge_requests:
+        if m.iid == mr_iid:
+            return _mr(m)
+    return f"MR iid={mr_iid}"
+
+
+def _notes(data: Dataset) -> Iterable[tuple[Discussion, object]]:
+    for discussion in data.discussions:
+        for note in discussion.notes:
+            yield discussion, note
+
+
+def discussion_id_unique(data: Dataset) -> list[str]:
+    return _duplicates("discussions.id", (d.id for d in data.discussions))
+
+
+def discussion_mr_exists(data: Dataset) -> list[str]:
+    known = {m.iid for m in data.merge_requests}
+    return [
+        f"discussion {d.id}: mr_iid={d.mr_iid}" for d in data.discussions if d.mr_iid not in known
+    ]
+
+
+def discussion_has_notes(data: Dataset) -> list[str]:
+    return [f"discussion {d.id}: 0 комментариев" for d in data.discussions if not d.notes]
+
+
+def note_id_unique(data: Dataset) -> list[str]:
+    return _duplicates("notes.id", (note.id for _, note in _notes(data)))
+
+
+def note_author_exists(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users}
+    violations = []
+    for d, note in _notes(data):
+        if note.author.id is None:
+            violations.append(f"discussion {d.id} note {note.id}: автор не указан")
+        elif note.author.id not in known:
+            violations.append(f"discussion {d.id} note {note.id}: author.id={note.author.id}")
+    return violations
+
+
+def resolved_by_exists(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users}
+    return [
+        f"discussion {d.id} note {note.id}: resolved_by.id={note.resolved_by.id}"
+        for d, note in _notes(data)
+        if note.resolved_by is not None
+        and note.resolved_by.id is not None
+        and note.resolved_by.id not in known
+    ]
+
+
+def resolved_by_consistency(data: Dataset) -> list[str]:
+    """Неоднозначные сочетания resolved/resolved_by/resolvable/system.
+
+    Это предупреждение, а не ошибка: запись сохраняется как есть, а ядро
+    трактует неизвестное разрешение как неподтверждённое.
+    """
+    violations: list[str] = []
+    for d, note in _notes(data):
+        prefix = f"discussion {d.id} note {note.id}"
+        resolved_by_id = note.resolved_by.id if note.resolved_by is not None else None
+        if note.resolved_by is not None and resolved_by_id is None:
+            violations.append(f"{prefix}: resolved_by без id")
+        if note.resolved and resolved_by_id is None:
+            violations.append(f"{prefix}: resolved=true, resolved_by=null")
+        if not note.resolved and resolved_by_id is not None:
+            violations.append(f"{prefix}: resolved=false, resolved_by={resolved_by_id}")
+        if not note.resolvable and (note.resolved or resolved_by_id is not None):
+            violations.append(
+                f"{prefix}: resolvable=false, resolved={str(note.resolved).lower()}"
+                f", resolved_by={'null' if resolved_by_id is None else resolved_by_id}"
+            )
+        if note.system and note.resolvable:
+            violations.append(f"{prefix}: system=true и resolvable=true")
+    return violations
+
+
+def thread_resolver_ambiguous(data: Dataset) -> list[str]:
+    known = {u.id for u in data.users if u.id != UNKNOWN_AUTHOR_ID}
+    violations: list[str] = []
+    for d in data.discussions:
+        resolvers = {
+            note.resolved_by.id
+            for note in d.notes
+            if note.resolvable
+            and not note.system
+            and note.resolved
+            and note.resolved_by is not None
+            and note.resolved_by.id is not None
+            and note.resolved_by.id in known
+        }
+        if len(resolvers) > 1:
+            violations.append(f"discussion {d.id}: несколько авторов разрешения {sorted(resolvers)}")
+    return violations
+
+
+def pipeline_mr_exists(data: Dataset) -> list[str]:
+    known = {m.iid for m in data.merge_requests}
+    return [
+        f"pipeline #{i} ({p.status}): mr_iid={p.mr_iid}"
+        for i, p in enumerate(data.pipelines, start=1)
+        if p.mr_iid not in known
+    ]
+
+
+def pipeline_status_valid(data: Dataset) -> list[str]:
+    return [
+        f"pipeline #{i} ({_mr_label(data, p.mr_iid)}): status={p.status!r}"
+        for i, p in enumerate(data.pipelines, start=1)
+        if p.status not in PIPELINE_STATUSES
+    ]
+
+
+def check_status_valid(data: Dataset) -> list[str]:
+    violations: list[str] = []
+    for i, p in enumerate(data.pipelines, start=1):
+        for field in ("lint_status", "test_status", "sast_status"):
+            value = getattr(p, field)
+            if value is not None and value not in CHECK_STATUSES:
+                violations.append(
+                    f"pipeline #{i} ({_mr_label(data, p.mr_iid)}): {field}={value!r}"
+                )
+    return violations
+
+
+# (проверка, описание, важность). severity="warning" фиксируется в отчёте,
+# но не блокирует загрузку: данные сохраняются как есть.
+CHECKS: list[tuple[Callable[[Dataset], list[str]], str, str]] = [
+    (unique_reference_keys, "Ключи справочников и id MR уникальны", "error"),
+    (mr_key_unique, "Пара (project_id, iid) уникальна", "error"),
+    (mr_iid_unique, "iid уникален (diffs связаны с MR только по mr_iid)", "error"),
+    (diff_mr_exists, "Каждый diff ссылается на существующий MR", "error"),
+    (actor_reserved_values, "id <= 0 и username unknown-author не заняты пользователями", "error"),
+    (mr_has_diff, "У каждого MR есть diff", "error"),
+    (diff_pair_unique, "Пары (mr_iid, file_path) без дублей", "error"),
+    (diff_lines_non_negative, "Число строк не отрицательное", "error"),
+    (mr_files_match_diffs, "Список files MR совпадает с путями в diff", "error"),
+    (
+        mr_author_known,
+        "Автор MR указан и есть в users, иначе MR относится к «неизвестно»",
+        "warning",
+    ),
+    (project_refs_exist, "Ссылки на проекты существуют", "error"),
+    (mr_release_exists, "Релиз каждого MR существует", "error"),
+    (release_tag_not_reserved, "Тег релиза не равен unreleased или all", "error"),
+    (release_tag_only_merged, "MR с release_tag имеют статус merged", "error"),
+    (merged_at_matches_state, "merged_at заполнен только у merged", "error"),
+    (merged_not_after_release, "merged_at не позже released_at", "error"),
+    # FR-4 / UC-3 (контракт 1.1.0)
+    (discussion_id_unique, "Ключи тредов (discussions.id) уникальны", "error"),
+    (discussion_mr_exists, "Каждый тред ссылается на существующий MR", "error"),
+    (discussion_has_notes, "У каждого треда есть комментарии", "warning"),
+    (note_id_unique, "Ключи комментариев (notes.id) уникальны", "error"),
+    (note_author_exists, "Автор каждого комментария есть в users", "warning"),
+    (resolved_by_exists, "Автор разрешения каждого комментария есть в users", "warning"),
+    (resolved_by_consistency, "resolved/resolved_by/resolvable согласованы", "warning"),
+    (thread_resolver_ambiguous, "У треда не более одного автора разрешения", "warning"),
+    (pipeline_mr_exists, "Каждый pipeline ссылается на существующий MR", "error"),
+    (pipeline_status_valid, "Статус pipeline допустим", "error"),
+    (check_status_valid, "Статусы lint/tests/sast допустимы", "error"),
 ]
 
 
-def _result(check_id: str, description: str, violations: list[str]) -> dict:
+def _result(
+    check_id: str, description: str, violations: list[str], severity: str = "error"
+) -> dict:
+    if not violations:
+        status = "passed"
+    elif severity == "warning":
+        status = "warning"
+    else:
+        status = "failed"
     return {
         "id": check_id,
         "description": description,
-        "status": "failed" if violations else "passed",
+        "severity": severity,
+        "status": status,
         "violation_count": len(violations),
         "violations": violations[:MAX_LISTED],
+    }
+
+
+def _thread_counts(data: Dataset) -> dict:
+    """Наблюдения по тредам и проверкам FR-4 (не влияют на статус DQ)."""
+    author_by_iid = {m.iid: m.author_id for m in data.merge_requests}
+    # Служебный actor_id = 0 не считается подтверждённым автором.
+    known_users = {u.id for u in data.users if u.id != UNKNOWN_AUTHOR_ID}
+    eligible = resolved = self_resolved = unknown_resolver = ambiguous_resolver = 0
+    for d in data.discussions:
+        usable = [n for n in d.notes if n.resolvable and not n.system]
+        if d.individual_note or not usable:
+            continue
+        eligible += 1
+        if not all(n.resolved for n in usable):
+            continue
+        resolved += 1
+        confirmed = {
+            n.resolved_by.id
+            for n in usable
+            if n.resolved_by is not None
+            and n.resolved_by.id is not None
+            and n.resolved_by.id in known_users
+        }
+        has_unknown = any(
+            n.resolved_by is None
+            or n.resolved_by.id is None
+            or n.resolved_by.id not in known_users
+            for n in usable
+        )
+        if len(confirmed) > 1:
+            ambiguous_resolver += 1
+        elif has_unknown or not confirmed:
+            unknown_resolver += 1
+        elif author_by_iid.get(d.mr_iid) in confirmed:
+            self_resolved += 1
+    pipeline_mrs: dict[int, int] = {}
+    for p in data.pipelines:
+        pipeline_mrs[p.mr_iid] = pipeline_mrs.get(p.mr_iid, 0) + 1
+    return {
+        "eligible_threads": eligible,
+        "excluded_threads": len(data.discussions) - eligible,
+        "resolved_threads": resolved,
+        "unresolved_threads": eligible - resolved,
+        "self_resolved_threads": self_resolved,
+        "unknown_resolver_threads": unknown_resolver,
+        "ambiguous_resolver_threads": ambiguous_resolver,
+        "pipelines": len(data.pipelines),
+        "mrs_without_pipeline": sum(1 for m in data.merge_requests if m.iid not in pipeline_mrs),
+        "mrs_with_multiple_pipelines": sum(1 for n in pipeline_mrs.values() if n > 1),
     }
 
 
@@ -204,6 +430,7 @@ def _info(data: Dataset) -> dict:
         "merged_changed_lines": sum(
             d.added_lines + d.removed_lines for d in data.diffs if d.mr_iid in merged
         ),
+        **_thread_counts(data),
     }
 
 
@@ -221,15 +448,20 @@ def check_source(raw: bytes, source_name: str) -> tuple[Dataset | None, dict]:
 
     checks = [_result("schema_valid", "Поля и типы соответствуют контракту", schema_errors)]
     if data is not None:
-        checks += [_result(check.__name__, text, check(data)) for check, text in CHECKS]
+        checks += [
+            _result(check.__name__, text, check(data), severity)
+            for check, text, severity in CHECKS
+        ]
 
-    error_count = sum(check["violation_count"] for check in checks)
+    error_count = sum(c["violation_count"] for c in checks if c["severity"] == "error")
+    warning_count = sum(c["violation_count"] for c in checks if c["severity"] == "warning")
     report = {
         "contract_version": CONTRACT_VERSION,
         "source_file": source_name,
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "status": "failed" if error_count else "passed",
         "error_count": error_count,
+        "warning_count": warning_count,
     }
     if data is not None:
         report["records"] = {name: len(getattr(data, name)) for name in Dataset.model_fields}
@@ -244,11 +476,31 @@ def write_report(report: dict, path: str | Path) -> None:
     path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def warning_lines(report: dict) -> list[str]:
+    """Краткие предупреждения отчёта для сводки load()."""
+    return [
+        f"{check['id']} ({check['violation_count']}): {check['description']}"
+        for check in report["checks"]
+        if check["status"] == "warning"
+    ]
+
+
 def format_failures(report: dict) -> str:
     lines = [f"Проверки качества не пройдены, нарушений: {report['error_count']}"]
     for check in report["checks"]:
-        if check["violation_count"]:
+        if check["status"] == "failed":
             lines.append(f"  {check['id']} ({check['violation_count']}): {check['description']}")
+            lines.extend(f"    - {violation}" for violation in check["violations"][:5])
+    return "\n".join(lines)
+
+
+def format_warnings(report: dict) -> str:
+    lines = []
+    for check in report["checks"]:
+        if check["status"] == "warning":
+            lines.append(
+                f"ВНИМАНИЕ {check['id']} ({check['violation_count']}): {check['description']}"
+            )
             lines.extend(f"    - {violation}" for violation in check["violations"][:5])
     return "\n".join(lines)
 
@@ -268,6 +520,8 @@ def main(argv: list[str] | None = None) -> int:
     if report["status"] == "failed":
         print(format_failures(report), file=sys.stderr)
         return 1
+    if report.get("warning_count"):
+        print(format_warnings(report), file=sys.stderr)
     print(f"Проверки пройдены ({len(report['checks'])}), отчёт: {args.report}")
     return 0
 

@@ -1,12 +1,13 @@
 """Входной контракт данных (contracts/data-contract.v1.md) в виде pydantic-моделей.
 
-Разделы discussions и pipelines не описаны намеренно: для UC-4 они не нужны
-и игнорируются вместе с прочими лишними полями.
+Контракт 1.1.0: разделы users, projects, merge_requests, diffs, releases —
+обязательные (UC-4). Разделы discussions и pipelines — необязательные
+дополнения FR-4/UC-3; если их нет, они считаются пустыми.
 """
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 
@@ -33,14 +34,16 @@ class Project(Record):
 
 
 class AuthorRef(Record):
-    id: int
+    # id может отсутствовать (пустой author или {"id": null}): MR относится к «неизвестно»
+    id: int | None = None
+    username: str | None = None
 
 
 class MergeRequest(Record):
     id: int
     iid: int
     project_id: int
-    author: AuthorRef
+    author: AuthorRef | None = None  # нет автора: MR относится к «неизвестно»
     title: str
     state: Literal["opened", "closed", "merged"]
     target_branch: NonEmptyStr
@@ -50,6 +53,10 @@ class MergeRequest(Record):
     closed_at: AwareDatetime | None = None
     release_tag: NonEmptyStr | None = None
     files: list[NonEmptyStr]
+
+    @property
+    def author_id(self) -> int | None:
+        return self.author.id if self.author else None
 
 
 class Diff(Record):
@@ -66,9 +73,52 @@ class Release(Record):
     released_at: AwareDatetime
 
 
+class Note(Record):
+    """Комментарий внутри обсуждения (FR-4: E4, E5)."""
+
+    id: int
+    author: AuthorRef
+    body: str
+    created_at: AwareDatetime
+    system: bool
+    resolvable: bool
+    resolved: bool
+    # id может отсутствовать в users (удалённый или внешний пользователь) —
+    # исходное значение сохраняется, тип актора в таком случае unknown.
+    resolved_by: AuthorRef | None = None
+
+
+class Discussion(Record):
+    """Тред MR. Связан с MR по mr_iid (как diffs), см. допущение 2 контракта."""
+
+    id: NonEmptyStr
+    mr_iid: int
+    individual_note: bool
+    notes: list[Note]
+
+
+class Pipeline(Record):
+    """Запуск проверок MR. Связан с MR по mr_iid. Поля-статусы валидирует dq_checks."""
+
+    model_config = ConfigDict(
+        strict=True, extra="ignore", frozen=True, populate_by_name=True
+    )
+
+    mr_iid: int
+    status: str
+    lint_status: str | None = None
+    test_status: str | None = Field(
+        default=None, validation_alias=AliasChoices("test_status", "tests_status")
+    )
+    sast_status: str | None = None
+
+
 class Dataset(Record):
     users: list[User]
     projects: list[Project]
     merge_requests: list[MergeRequest]
     diffs: list[Diff]
     releases: list[Release]
+    # FR-4 / UC-3. Необязательны: датасет UC-4 без них остаётся валидным.
+    discussions: list[Discussion] = Field(default_factory=list)
+    pipelines: list[Pipeline] = Field(default_factory=list)

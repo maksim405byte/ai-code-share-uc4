@@ -1,0 +1,1516 @@
+{
+  "version": 1,
+  "source_sha256_lf": "2402aaa78abf80ef9777224a149d6dd4fc16ae5923bf19e3675001c7869010c5",
+  "coverage": {
+    "merged": {
+      "files": {
+        "total": 43,
+        "mixed": 29,
+        "ai_agent": 41,
+        "human": 31,
+        "unknown": 4
+      },
+      "metrics": {
+        "M1": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 49245,
+                "human": 20452,
+                "unknown": 1045
+              },
+              "share": {
+                "ai_agent": 69.6121,
+                "human": 28.9107,
+                "unknown": 1.4772
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 4984,
+                "human": 2500,
+                "unknown": 1045
+              },
+              "share": {
+                "ai_agent": 58.4359,
+                "human": 29.3118,
+                "unknown": 12.2523
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 4074,
+                "human": 2242,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 64.5028,
+                "human": 35.4972,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 10604,
+                "human": 2240,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.56,
+                "human": 17.44,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 6754,
+                "human": 5918,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 53.2986,
+                "human": 46.7014,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 10137,
+                "human": 3952,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 71.9497,
+                "human": 28.0503,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 7433,
+                "human": 2518,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 74.696,
+                "human": 25.304,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 5259,
+                "human": 1082,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.9364,
+                "human": 17.0636,
+                "unknown": 0.0
+              }
+            }
+          },
+          "project": {
+            "101": {
+              "lines_or_mr": {
+                "ai_agent": 9694,
+                "human": 4378,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 68.8886,
+                "human": 31.1114,
+                "unknown": 0.0
+              }
+            },
+            "103": {
+              "lines_or_mr": {
+                "ai_agent": 12706,
+                "human": 4806,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 72.556,
+                "human": 27.444,
+                "unknown": 0.0
+              }
+            },
+            "104": {
+              "lines_or_mr": {
+                "ai_agent": 13517,
+                "human": 5985,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 69.3108,
+                "human": 30.6892,
+                "unknown": 0.0
+              }
+            },
+            "105": {
+              "lines_or_mr": {
+                "ai_agent": 13328,
+                "human": 5283,
+                "unknown": 1045
+              },
+              "share": {
+                "ai_agent": 67.8063,
+                "human": 26.8773,
+                "unknown": 5.3164
+              }
+            }
+          },
+          "author": {
+            "1": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 6886,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "10": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 0,
+                "unknown": 1045
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 0.0,
+                "unknown": 100.0
+              }
+            },
+            "2": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 2562,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "3": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 5286,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "4": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 5718,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "5": {
+              "lines_or_mr": {
+                "ai_agent": 9080,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "6": {
+              "lines_or_mr": {
+                "ai_agent": 4814,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "7": {
+              "lines_or_mr": {
+                "ai_agent": 11457,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "8": {
+              "lines_or_mr": {
+                "ai_agent": 12388,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "9": {
+              "lines_or_mr": {
+                "ai_agent": 11506,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            }
+          },
+          "extension": {
+            "py": {
+              "lines_or_mr": {
+                "ai_agent": 17512,
+                "human": 6703,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 72.3188,
+                "human": 27.6812,
+                "unknown": 0.0
+              }
+            },
+            "sql": {
+              "lines_or_mr": {
+                "ai_agent": 8711,
+                "human": 4088,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 68.06,
+                "human": 31.94,
+                "unknown": 0.0
+              }
+            },
+            "ts": {
+              "lines_or_mr": {
+                "ai_agent": 8049,
+                "human": 3458,
+                "unknown": 61
+              },
+              "share": {
+                "ai_agent": 69.5799,
+                "human": 29.8928,
+                "unknown": 0.5273
+              }
+            },
+            "tsx": {
+              "lines_or_mr": {
+                "ai_agent": 14973,
+                "human": 6203,
+                "unknown": 984
+              },
+              "share": {
+                "ai_agent": 67.5677,
+                "human": 27.9919,
+                "unknown": 4.4404
+              }
+            }
+          }
+        },
+        "M2": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 32254,
+                "human": 12978,
+                "unknown": 604
+              },
+              "share": {
+                "ai_agent": 70.3683,
+                "human": 28.314,
+                "unknown": 1.3177
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 3384,
+                "human": 1543,
+                "unknown": 604
+              },
+              "share": {
+                "ai_agent": 61.1824,
+                "human": 27.8973,
+                "unknown": 10.9203
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 2558,
+                "human": 1393,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 64.7431,
+                "human": 35.2569,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 6662,
+                "human": 1462,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.0039,
+                "human": 17.9961,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 4484,
+                "human": 3735,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 54.5565,
+                "human": 45.4435,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 6957,
+                "human": 2568,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 73.0394,
+                "human": 26.9606,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 4802,
+                "human": 1464,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.6358,
+                "human": 23.3642,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 3407,
+                "human": 813,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 80.7346,
+                "human": 19.2654,
+                "unknown": 0.0
+              }
+            }
+          },
+          "project": {
+            "101": {
+              "lines_or_mr": {
+                "ai_agent": 6311,
+                "human": 2806,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 69.2223,
+                "human": 30.7777,
+                "unknown": 0.0
+              }
+            },
+            "103": {
+              "lines_or_mr": {
+                "ai_agent": 8613,
+                "human": 3096,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 73.5588,
+                "human": 26.4412,
+                "unknown": 0.0
+              }
+            },
+            "104": {
+              "lines_or_mr": {
+                "ai_agent": 8315,
+                "human": 3776,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 68.7702,
+                "human": 31.2298,
+                "unknown": 0.0
+              }
+            },
+            "105": {
+              "lines_or_mr": {
+                "ai_agent": 9015,
+                "human": 3300,
+                "unknown": 604
+              },
+              "share": {
+                "ai_agent": 69.7809,
+                "human": 25.5438,
+                "unknown": 4.6753
+              }
+            }
+          },
+          "author": {
+            "1": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 4375,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "10": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 0,
+                "unknown": 604
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 0.0,
+                "unknown": 100.0
+              }
+            },
+            "2": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 1640,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "3": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 3475,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "4": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 3488,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "5": {
+              "lines_or_mr": {
+                "ai_agent": 5935,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "6": {
+              "lines_or_mr": {
+                "ai_agent": 3368,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "7": {
+              "lines_or_mr": {
+                "ai_agent": 7354,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "8": {
+              "lines_or_mr": {
+                "ai_agent": 7752,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "9": {
+              "lines_or_mr": {
+                "ai_agent": 7845,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            }
+          },
+          "extension": {
+            "py": {
+              "lines_or_mr": {
+                "ai_agent": 10995,
+                "human": 4317,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 71.8064,
+                "human": 28.1936,
+                "unknown": 0.0
+              }
+            },
+            "sql": {
+              "lines_or_mr": {
+                "ai_agent": 5933,
+                "human": 2555,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 69.8987,
+                "human": 30.1013,
+                "unknown": 0.0
+              }
+            },
+            "ts": {
+              "lines_or_mr": {
+                "ai_agent": 5208,
+                "human": 2289,
+                "unknown": 21
+              },
+              "share": {
+                "ai_agent": 69.2737,
+                "human": 30.4469,
+                "unknown": 0.2793
+              }
+            },
+            "tsx": {
+              "lines_or_mr": {
+                "ai_agent": 10118,
+                "human": 3817,
+                "unknown": 583
+              },
+              "share": {
+                "ai_agent": 69.6928,
+                "human": 26.2915,
+                "unknown": 4.0157
+              }
+            }
+          }
+        },
+        "M3": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 90,
+                "human": 34,
+                "unknown": 2
+              },
+              "share": {
+                "ai_agent": 71.4286,
+                "human": 26.9841,
+                "unknown": 1.5873
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 9,
+                "human": 4,
+                "unknown": 2
+              },
+              "share": {
+                "ai_agent": 60.0,
+                "human": 26.6667,
+                "unknown": 13.3333
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 7,
+                "human": 5,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 58.3333,
+                "human": 41.6667,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 18,
+                "human": 5,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 78.2609,
+                "human": 21.7391,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 14,
+                "human": 8,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 63.6364,
+                "human": 36.3636,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 20,
+                "human": 6,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.9231,
+                "human": 23.0769,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 12,
+                "human": 3,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 80.0,
+                "human": 20.0,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 10,
+                "human": 3,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.9231,
+                "human": 23.0769,
+                "unknown": 0.0
+              }
+            }
+          }
+        }
+      }
+    },
+    "all": {
+      "files": {
+        "total": 44,
+        "mixed": 37,
+        "ai_agent": 44,
+        "human": 35,
+        "unknown": 19
+      },
+      "metrics": {
+        "M1": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 95932,
+                "human": 41867,
+                "unknown": 5897
+              },
+              "share": {
+                "ai_agent": 66.7604,
+                "human": 29.1358,
+                "unknown": 4.1038
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 4984,
+                "human": 2500,
+                "unknown": 1045
+              },
+              "share": {
+                "ai_agent": 58.4359,
+                "human": 29.3118,
+                "unknown": 12.2523
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 4074,
+                "human": 2242,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 64.5028,
+                "human": 35.4972,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 10604,
+                "human": 2240,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.56,
+                "human": 17.44,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 6754,
+                "human": 5918,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 53.2986,
+                "human": 46.7014,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 10137,
+                "human": 3952,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 71.9497,
+                "human": 28.0503,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 7433,
+                "human": 2518,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 74.696,
+                "human": 25.304,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 5259,
+                "human": 1082,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.9364,
+                "human": 17.0636,
+                "unknown": 0.0
+              }
+            }
+          },
+          "project": {
+            "101": {
+              "lines_or_mr": {
+                "ai_agent": 23133,
+                "human": 11875,
+                "unknown": 2669
+              },
+              "share": {
+                "ai_agent": 61.3982,
+                "human": 31.5179,
+                "unknown": 7.0839
+              }
+            },
+            "103": {
+              "lines_or_mr": {
+                "ai_agent": 28558,
+                "human": 7638,
+                "unknown": 673
+              },
+              "share": {
+                "ai_agent": 77.458,
+                "human": 20.7166,
+                "unknown": 1.8254
+              }
+            },
+            "104": {
+              "lines_or_mr": {
+                "ai_agent": 20130,
+                "human": 10861,
+                "unknown": 852
+              },
+              "share": {
+                "ai_agent": 63.2164,
+                "human": 34.108,
+                "unknown": 2.6756
+              }
+            },
+            "105": {
+              "lines_or_mr": {
+                "ai_agent": 24111,
+                "human": 11493,
+                "unknown": 1703
+              },
+              "share": {
+                "ai_agent": 64.6286,
+                "human": 30.8066,
+                "unknown": 4.5648
+              }
+            }
+          },
+          "author": {
+            "1": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 13826,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "10": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 0,
+                "unknown": 5897
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 0.0,
+                "unknown": 100.0
+              }
+            },
+            "2": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 7676,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "3": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 9667,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "4": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 10698,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "5": {
+              "lines_or_mr": {
+                "ai_agent": 16657,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "6": {
+              "lines_or_mr": {
+                "ai_agent": 16354,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "7": {
+              "lines_or_mr": {
+                "ai_agent": 23684,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "8": {
+              "lines_or_mr": {
+                "ai_agent": 18938,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "9": {
+              "lines_or_mr": {
+                "ai_agent": 20299,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            }
+          },
+          "extension": {
+            "py": {
+              "lines_or_mr": {
+                "ai_agent": 27867,
+                "human": 12122,
+                "unknown": 1027
+              },
+              "share": {
+                "ai_agent": 67.9418,
+                "human": 29.5543,
+                "unknown": 2.5039
+              }
+            },
+            "sql": {
+              "lines_or_mr": {
+                "ai_agent": 20821,
+                "human": 6377,
+                "unknown": 498
+              },
+              "share": {
+                "ai_agent": 75.1769,
+                "human": 23.025,
+                "unknown": 1.7981
+              }
+            },
+            "ts": {
+              "lines_or_mr": {
+                "ai_agent": 16473,
+                "human": 6562,
+                "unknown": 1643
+              },
+              "share": {
+                "ai_agent": 66.7518,
+                "human": 26.5905,
+                "unknown": 6.6578
+              }
+            },
+            "tsx": {
+              "lines_or_mr": {
+                "ai_agent": 30771,
+                "human": 16806,
+                "unknown": 2729
+              },
+              "share": {
+                "ai_agent": 61.1677,
+                "human": 33.4075,
+                "unknown": 5.4248
+              }
+            }
+          }
+        },
+        "M2": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 62736,
+                "human": 26343,
+                "unknown": 3986
+              },
+              "share": {
+                "ai_agent": 67.4109,
+                "human": 28.306,
+                "unknown": 4.283
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 3384,
+                "human": 1543,
+                "unknown": 604
+              },
+              "share": {
+                "ai_agent": 61.1824,
+                "human": 27.8973,
+                "unknown": 10.9203
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 2558,
+                "human": 1393,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 64.7431,
+                "human": 35.2569,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 6662,
+                "human": 1462,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 82.0039,
+                "human": 17.9961,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 4484,
+                "human": 3735,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 54.5565,
+                "human": 45.4435,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 6957,
+                "human": 2568,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 73.0394,
+                "human": 26.9606,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 4802,
+                "human": 1464,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.6358,
+                "human": 23.3642,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 3407,
+                "human": 813,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 80.7346,
+                "human": 19.2654,
+                "unknown": 0.0
+              }
+            }
+          },
+          "project": {
+            "101": {
+              "lines_or_mr": {
+                "ai_agent": 15083,
+                "human": 7797,
+                "unknown": 1856
+              },
+              "share": {
+                "ai_agent": 60.9759,
+                "human": 31.5209,
+                "unknown": 7.5032
+              }
+            },
+            "103": {
+              "lines_or_mr": {
+                "ai_agent": 19007,
+                "human": 4764,
+                "unknown": 497
+              },
+              "share": {
+                "ai_agent": 78.3212,
+                "human": 19.6308,
+                "unknown": 2.048
+              }
+            },
+            "104": {
+              "lines_or_mr": {
+                "ai_agent": 12696,
+                "human": 6642,
+                "unknown": 550
+              },
+              "share": {
+                "ai_agent": 63.8375,
+                "human": 33.397,
+                "unknown": 2.7655
+              }
+            },
+            "105": {
+              "lines_or_mr": {
+                "ai_agent": 15950,
+                "human": 7140,
+                "unknown": 1083
+              },
+              "share": {
+                "ai_agent": 65.9827,
+                "human": 29.5371,
+                "unknown": 4.4802
+              }
+            }
+          },
+          "author": {
+            "1": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 8704,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "10": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 0,
+                "unknown": 3986
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 0.0,
+                "unknown": 100.0
+              }
+            },
+            "2": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 4832,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "3": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 6216,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "4": {
+              "lines_or_mr": {
+                "ai_agent": 0,
+                "human": 6591,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 0.0,
+                "human": 100.0,
+                "unknown": 0.0
+              }
+            },
+            "5": {
+              "lines_or_mr": {
+                "ai_agent": 11292,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "6": {
+              "lines_or_mr": {
+                "ai_agent": 10738,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "7": {
+              "lines_or_mr": {
+                "ai_agent": 15329,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "8": {
+              "lines_or_mr": {
+                "ai_agent": 11862,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            },
+            "9": {
+              "lines_or_mr": {
+                "ai_agent": 13515,
+                "human": 0,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 100.0,
+                "human": 0.0,
+                "unknown": 0.0
+              }
+            }
+          },
+          "extension": {
+            "py": {
+              "lines_or_mr": {
+                "ai_agent": 17817,
+                "human": 7561,
+                "unknown": 653
+              },
+              "share": {
+                "ai_agent": 68.4453,
+                "human": 29.0461,
+                "unknown": 2.5085
+              }
+            },
+            "sql": {
+              "lines_or_mr": {
+                "ai_agent": 13886,
+                "human": 3845,
+                "unknown": 394
+              },
+              "share": {
+                "ai_agent": 76.6124,
+                "human": 21.2138,
+                "unknown": 2.1738
+              }
+            },
+            "ts": {
+              "lines_or_mr": {
+                "ai_agent": 10997,
+                "human": 4339,
+                "unknown": 1215
+              },
+              "share": {
+                "ai_agent": 66.4431,
+                "human": 26.2159,
+                "unknown": 7.3409
+              }
+            },
+            "tsx": {
+              "lines_or_mr": {
+                "ai_agent": 20036,
+                "human": 10598,
+                "unknown": 1724
+              },
+              "share": {
+                "ai_agent": 61.9198,
+                "human": 32.7523,
+                "unknown": 5.3279
+              }
+            }
+          }
+        },
+        "M3": {
+          "releases": {
+            "total": {
+              "lines_or_mr": {
+                "ai_agent": 177,
+                "human": 74,
+                "unknown": 9
+              },
+              "share": {
+                "ai_agent": 68.0769,
+                "human": 28.4615,
+                "unknown": 3.4615
+              }
+            },
+            "v1.1.0": {
+              "lines_or_mr": {
+                "ai_agent": 9,
+                "human": 4,
+                "unknown": 2
+              },
+              "share": {
+                "ai_agent": 60.0,
+                "human": 26.6667,
+                "unknown": 13.3333
+              }
+            },
+            "v1.2.0": {
+              "lines_or_mr": {
+                "ai_agent": 7,
+                "human": 5,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 58.3333,
+                "human": 41.6667,
+                "unknown": 0.0
+              }
+            },
+            "v1.3.0": {
+              "lines_or_mr": {
+                "ai_agent": 18,
+                "human": 5,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 78.2609,
+                "human": 21.7391,
+                "unknown": 0.0
+              }
+            },
+            "v1.4.0": {
+              "lines_or_mr": {
+                "ai_agent": 14,
+                "human": 8,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 63.6364,
+                "human": 36.3636,
+                "unknown": 0.0
+              }
+            },
+            "v1.5.0": {
+              "lines_or_mr": {
+                "ai_agent": 20,
+                "human": 6,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.9231,
+                "human": 23.0769,
+                "unknown": 0.0
+              }
+            },
+            "v1.6.0": {
+              "lines_or_mr": {
+                "ai_agent": 12,
+                "human": 3,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 80.0,
+                "human": 20.0,
+                "unknown": 0.0
+              }
+            },
+            "unreleased": {
+              "lines_or_mr": {
+                "ai_agent": 10,
+                "human": 3,
+                "unknown": 0
+              },
+              "share": {
+                "ai_agent": 76.9231,
+                "human": 23.0769,
+                "unknown": 0.0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

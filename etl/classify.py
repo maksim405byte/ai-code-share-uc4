@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from etl import db
-from etl.config import DEFAULT_DB
+from etl.config import DEFAULT_DB, UNKNOWN_AUTHOR_ID
 
 ACTOR_TYPES = ("human", "ai_agent", "unknown")
 
@@ -43,12 +43,17 @@ def log_change(
 
 def find_actor(conn: sqlite3.Connection, actor: int | str) -> sqlite3.Row:
     """Найти актора по числовому id или username."""
-    by_id = isinstance(actor, int) or actor.isdigit()
+    by_id = isinstance(actor, int) or str(actor).lstrip("-").isdigit()
     column = "actor_id" if by_id else "username"
     row = conn.execute(f"SELECT * FROM actors WHERE {column} = ?", (actor,)).fetchone()
     if row is None:
         raise LookupError(f"Актор не найден: {actor}")
     return row
+
+
+def _forbid_service_actor(row: sqlite3.Row) -> None:
+    if row["actor_id"] == UNKNOWN_AUTHOR_ID:
+        raise ValueError("Служебный актор «Автор не указан» всегда unknown, менять его нельзя")
 
 
 def _require_reason(reason: str) -> str:
@@ -65,6 +70,7 @@ def reclassify(conn: sqlite3.Connection, actor: int | str, new_type: str, reason
     reason = _require_reason(reason)
     with db.transaction(conn):
         row = find_actor(conn, actor)
+        _forbid_service_actor(row)
         if row["actor_type"] == new_type:
             return False
         conn.execute(
@@ -81,6 +87,7 @@ def reset_classification(conn: sqlite3.Connection, actor: int | str, reason: str
     reason = _require_reason(reason)
     with db.transaction(conn):
         row = find_actor(conn, actor)
+        _forbid_service_actor(row)
         if not row["is_manual"]:
             return False
         actor_type, basis = classify(row["source_actor_type"])

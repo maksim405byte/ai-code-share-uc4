@@ -24,7 +24,7 @@ MINI_SOURCE = Path(__file__).resolve().parents[1] / "fixtures" / "mini.json"
 
 @pytest.fixture(scope="module")
 def loaded_db(tmp_path_factory):
-    path = tmp_path_factory.mktemp("u2-repository") / "uc-4 #?.db"
+    path = tmp_path_factory.mktemp("u2-repository") / "uc-4-test.db"
     load(DEFAULT_SOURCE, path, report_path=None)
     return path
 
@@ -44,7 +44,7 @@ def test_repository_reads_views_releases_and_metadata_without_changing_database(
     )
     assert (len(snapshot.mrs), len(snapshot.file_changes), len(snapshot.releases)) == (260, 618, 6)
     assert snapshot.context == ReportContext(
-        "1.0.0", hashlib.sha256(DEFAULT_SOURCE.read_bytes()).hexdigest(),
+        "1.1.0", hashlib.sha256(DEFAULT_SOURCE.read_bytes()).hexdigest(),
         datetime(2026, 5, 2, 9, tzinfo=UTC),
     )
     assert all(r.released_at.tzinfo is UTC for r in snapshot.releases)

@@ -17,13 +17,17 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check Python syntax & run tests
+      - name: Install dependencies
         run: |
-          pip install --upgrade pip ruff pytest
+          pip install -r requirements-dev.txt
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          ruff check etl core api tests || true
-          if find tests -name "test_*.py" | grep -q .; then
-            pytest
-          else
-            echo "Тестов пока нет — шаг пропущен"
-          fi
+
+      - name: Lint (блокирующий для тестов приёмки)
+        run: ruff check etl tests/acceptance tests/support tests/golden tests/integration/test_etl_*.py tests/unit/test_etl_*.py
+
+      - name: Lint (пока только предупреждения)
+        run: ruff check etl core api tests
+        continue-on-error: true
+
+      - name: Tests
+        run: pytest
