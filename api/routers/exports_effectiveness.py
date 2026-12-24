@@ -20,7 +20,8 @@ def export_effectiveness(
 ):
     if format not in ("csv", "xlsx", "json"):
         raise HTTPException(400, "format must be csv, xlsx or json")
-    weights = body.get("weights", {})
+
+    weights = body.get("weights") or None
     group_by = body.get("group_by", "actor_type")
     data = svc.post_score(
         snapshot,
@@ -28,6 +29,12 @@ def export_effectiveness(
         thresholds=body.get("thresholds"),
         name=body.get("name"),
         group_by=group_by,
+        created_from=body.get("created_from"),
+        created_to=body.get("created_to"),
+        project_ids=body.get("project_ids"),
+        author_ids=body.get("author_ids"),
+        actor_types=body.get("actor_types"),
+        roles=body.get("roles"),
     )
     fname = f"effectiveness_{group_by}"
 
@@ -56,7 +63,6 @@ def export_effectiveness(
             headers={"Content-Disposition": f'attachment; filename="{fname}.csv"'},
         )
 
-    # xlsx
     from openpyxl import Workbook
     wb = Workbook()
     ws = wb.active
