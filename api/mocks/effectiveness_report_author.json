@@ -1,0 +1,994 @@
+{
+  "group_by": "author",
+  "totals": {
+    "mr_count": 260,
+    "metrics": {
+      "E1": {
+        "value": 0.4846153846153846,
+        "numerator": 126,
+        "denominator": 260,
+        "coverage": {
+          "opened": 69,
+          "closed": 65,
+          "merged": 126
+        }
+      },
+      "E2": {
+        "value": 0.4346153846153846,
+        "numerator": 113,
+        "denominator": 260,
+        "coverage": {
+          "opened": 69,
+          "closed": 65,
+          "merged": 126,
+          "released": 113
+        }
+      },
+      "E3": {
+        "value": 0.25,
+        "numerator": 65,
+        "denominator": 260,
+        "coverage": {
+          "opened": 69,
+          "closed": 65,
+          "merged": 126
+        }
+      },
+      "E4": {
+        "value": 0.4501039501039501,
+        "numerator": 433,
+        "denominator": 962,
+        "coverage": {
+          "excluded": 26,
+          "resolved": 529,
+          "unresolved": 433
+        }
+      },
+      "E5": {
+        "value": 0.2551984877126654,
+        "numerator": 135,
+        "denominator": 529,
+        "coverage": {
+          "self": 135,
+          "other": 394,
+          "unknown": 0
+        }
+      },
+      "E6": {
+        "value": 0.8051948051948052,
+        "numerator": 124,
+        "denominator": 154,
+        "coverage": {
+          "success": 124,
+          "failed": 30,
+          "missing": 19,
+          "not_configured": 87
+        }
+      },
+      "E7": {
+        "value": 0.6666666666666666,
+        "numerator": 116,
+        "denominator": 174,
+        "coverage": {
+          "success": 116,
+          "failed": 58,
+          "missing": 19,
+          "not_configured": 67
+        }
+      },
+      "E8": {
+        "value": 1.0,
+        "numerator": 91,
+        "denominator": 91,
+        "coverage": {
+          "success": 91,
+          "failed": 0,
+          "missing": 19,
+          "not_configured": 150
+        }
+      }
+    }
+  },
+  "groups": [
+    {
+      "key": 1,
+      "mr_count": 21,
+      "metrics": {
+        "E1": {
+          "value": 0.47619047619047616,
+          "numerator": 10,
+          "denominator": 21,
+          "coverage": {
+            "opened": 9,
+            "closed": 2,
+            "merged": 10
+          }
+        },
+        "E2": {
+          "value": 0.38095238095238093,
+          "numerator": 8,
+          "denominator": 21,
+          "coverage": {
+            "opened": 9,
+            "closed": 2,
+            "merged": 10,
+            "released": 8
+          }
+        },
+        "E3": {
+          "value": 0.09523809523809523,
+          "numerator": 2,
+          "denominator": 21,
+          "coverage": {
+            "opened": 9,
+            "closed": 2,
+            "merged": 10
+          }
+        },
+        "E4": {
+          "value": 0.3561643835616438,
+          "numerator": 26,
+          "denominator": 73,
+          "coverage": {
+            "excluded": 3,
+            "resolved": 47,
+            "unresolved": 26
+          }
+        },
+        "E5": {
+          "value": 0.2765957446808511,
+          "numerator": 13,
+          "denominator": 47,
+          "coverage": {
+            "self": 13,
+            "other": 34,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.7692307692307693,
+          "numerator": 10,
+          "denominator": 13,
+          "coverage": {
+            "success": 10,
+            "failed": 3,
+            "missing": 1,
+            "not_configured": 7
+          }
+        },
+        "E7": {
+          "value": 0.7058823529411765,
+          "numerator": 12,
+          "denominator": 17,
+          "coverage": {
+            "success": 12,
+            "failed": 5,
+            "missing": 1,
+            "not_configured": 3
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 4,
+          "denominator": 4,
+          "coverage": {
+            "success": 4,
+            "failed": 0,
+            "missing": 1,
+            "not_configured": 16
+          }
+        }
+      }
+    },
+    {
+      "key": 2,
+      "mr_count": 16,
+      "metrics": {
+        "E1": {
+          "value": 0.5,
+          "numerator": 8,
+          "denominator": 16,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 8
+          }
+        },
+        "E2": {
+          "value": 0.4375,
+          "numerator": 7,
+          "denominator": 16,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 8,
+            "released": 7
+          }
+        },
+        "E3": {
+          "value": 0.4375,
+          "numerator": 7,
+          "denominator": 16,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 8
+          }
+        },
+        "E4": {
+          "value": 0.3972602739726027,
+          "numerator": 29,
+          "denominator": 73,
+          "coverage": {
+            "excluded": 2,
+            "resolved": 44,
+            "unresolved": 29
+          }
+        },
+        "E5": {
+          "value": 0.4318181818181818,
+          "numerator": 19,
+          "denominator": 44,
+          "coverage": {
+            "self": 19,
+            "other": 25,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.7777777777777778,
+          "numerator": 7,
+          "denominator": 9,
+          "coverage": {
+            "success": 7,
+            "failed": 2,
+            "missing": 2,
+            "not_configured": 5
+          }
+        },
+        "E7": {
+          "value": 0.8181818181818182,
+          "numerator": 9,
+          "denominator": 11,
+          "coverage": {
+            "success": 9,
+            "failed": 2,
+            "missing": 2,
+            "not_configured": 3
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 6,
+          "denominator": 6,
+          "coverage": {
+            "success": 6,
+            "failed": 0,
+            "missing": 2,
+            "not_configured": 8
+          }
+        }
+      }
+    },
+    {
+      "key": 3,
+      "mr_count": 15,
+      "metrics": {
+        "E1": {
+          "value": 0.4666666666666667,
+          "numerator": 7,
+          "denominator": 15,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 7
+          }
+        },
+        "E2": {
+          "value": 0.4666666666666667,
+          "numerator": 7,
+          "denominator": 15,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 7,
+            "released": 7
+          }
+        },
+        "E3": {
+          "value": 0.4666666666666667,
+          "numerator": 7,
+          "denominator": 15,
+          "coverage": {
+            "opened": 1,
+            "closed": 7,
+            "merged": 7
+          }
+        },
+        "E4": {
+          "value": 0.3230769230769231,
+          "numerator": 21,
+          "denominator": 65,
+          "coverage": {
+            "excluded": 1,
+            "resolved": 44,
+            "unresolved": 21
+          }
+        },
+        "E5": {
+          "value": 0.4090909090909091,
+          "numerator": 18,
+          "denominator": 44,
+          "coverage": {
+            "self": 18,
+            "other": 26,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.8888888888888888,
+          "numerator": 8,
+          "denominator": 9,
+          "coverage": {
+            "success": 8,
+            "failed": 1,
+            "missing": 0,
+            "not_configured": 6
+          }
+        },
+        "E7": {
+          "value": 0.5,
+          "numerator": 6,
+          "denominator": 12,
+          "coverage": {
+            "success": 6,
+            "failed": 6,
+            "missing": 0,
+            "not_configured": 3
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 8,
+          "denominator": 8,
+          "coverage": {
+            "success": 8,
+            "failed": 0,
+            "missing": 0,
+            "not_configured": 7
+          }
+        }
+      }
+    },
+    {
+      "key": 4,
+      "mr_count": 22,
+      "metrics": {
+        "E1": {
+          "value": 0.4090909090909091,
+          "numerator": 9,
+          "denominator": 22,
+          "coverage": {
+            "opened": 9,
+            "closed": 4,
+            "merged": 9
+          }
+        },
+        "E2": {
+          "value": 0.4090909090909091,
+          "numerator": 9,
+          "denominator": 22,
+          "coverage": {
+            "opened": 9,
+            "closed": 4,
+            "merged": 9,
+            "released": 9
+          }
+        },
+        "E3": {
+          "value": 0.18181818181818182,
+          "numerator": 4,
+          "denominator": 22,
+          "coverage": {
+            "opened": 9,
+            "closed": 4,
+            "merged": 9
+          }
+        },
+        "E4": {
+          "value": 0.47058823529411764,
+          "numerator": 40,
+          "denominator": 85,
+          "coverage": {
+            "excluded": 2,
+            "resolved": 45,
+            "unresolved": 40
+          }
+        },
+        "E5": {
+          "value": 0.4,
+          "numerator": 18,
+          "denominator": 45,
+          "coverage": {
+            "self": 18,
+            "other": 27,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.9333333333333333,
+          "numerator": 14,
+          "denominator": 15,
+          "coverage": {
+            "success": 14,
+            "failed": 1,
+            "missing": 3,
+            "not_configured": 4
+          }
+        },
+        "E7": {
+          "value": 0.4666666666666667,
+          "numerator": 7,
+          "denominator": 15,
+          "coverage": {
+            "success": 7,
+            "failed": 8,
+            "missing": 3,
+            "not_configured": 4
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 6,
+          "denominator": 6,
+          "coverage": {
+            "success": 6,
+            "failed": 0,
+            "missing": 3,
+            "not_configured": 13
+          }
+        }
+      }
+    },
+    {
+      "key": 5,
+      "mr_count": 34,
+      "metrics": {
+        "E1": {
+          "value": 0.5588235294117647,
+          "numerator": 19,
+          "denominator": 34,
+          "coverage": {
+            "opened": 8,
+            "closed": 7,
+            "merged": 19
+          }
+        },
+        "E2": {
+          "value": 0.4411764705882353,
+          "numerator": 15,
+          "denominator": 34,
+          "coverage": {
+            "opened": 8,
+            "closed": 7,
+            "merged": 19,
+            "released": 15
+          }
+        },
+        "E3": {
+          "value": 0.20588235294117646,
+          "numerator": 7,
+          "denominator": 34,
+          "coverage": {
+            "opened": 8,
+            "closed": 7,
+            "merged": 19
+          }
+        },
+        "E4": {
+          "value": 0.484375,
+          "numerator": 62,
+          "denominator": 128,
+          "coverage": {
+            "excluded": 6,
+            "resolved": 66,
+            "unresolved": 62
+          }
+        },
+        "E5": {
+          "value": 0.13636363636363635,
+          "numerator": 9,
+          "denominator": 66,
+          "coverage": {
+            "self": 9,
+            "other": 57,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.6086956521739131,
+          "numerator": 14,
+          "denominator": 23,
+          "coverage": {
+            "success": 14,
+            "failed": 9,
+            "missing": 1,
+            "not_configured": 10
+          }
+        },
+        "E7": {
+          "value": 0.782608695652174,
+          "numerator": 18,
+          "denominator": 23,
+          "coverage": {
+            "success": 18,
+            "failed": 5,
+            "missing": 1,
+            "not_configured": 10
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 11,
+          "denominator": 11,
+          "coverage": {
+            "success": 11,
+            "failed": 0,
+            "missing": 1,
+            "not_configured": 22
+          }
+        }
+      }
+    },
+    {
+      "key": 6,
+      "mr_count": 32,
+      "metrics": {
+        "E1": {
+          "value": 0.375,
+          "numerator": 12,
+          "denominator": 32,
+          "coverage": {
+            "opened": 12,
+            "closed": 8,
+            "merged": 12
+          }
+        },
+        "E2": {
+          "value": 0.375,
+          "numerator": 12,
+          "denominator": 32,
+          "coverage": {
+            "opened": 12,
+            "closed": 8,
+            "merged": 12,
+            "released": 12
+          }
+        },
+        "E3": {
+          "value": 0.25,
+          "numerator": 8,
+          "denominator": 32,
+          "coverage": {
+            "opened": 12,
+            "closed": 8,
+            "merged": 12
+          }
+        },
+        "E4": {
+          "value": 0.47540983606557374,
+          "numerator": 58,
+          "denominator": 122,
+          "coverage": {
+            "excluded": 2,
+            "resolved": 64,
+            "unresolved": 58
+          }
+        },
+        "E5": {
+          "value": 0.28125,
+          "numerator": 18,
+          "denominator": 64,
+          "coverage": {
+            "self": 18,
+            "other": 46,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.625,
+          "numerator": 10,
+          "denominator": 16,
+          "coverage": {
+            "success": 10,
+            "failed": 6,
+            "missing": 2,
+            "not_configured": 14
+          }
+        },
+        "E7": {
+          "value": 0.7272727272727273,
+          "numerator": 16,
+          "denominator": 22,
+          "coverage": {
+            "success": 16,
+            "failed": 6,
+            "missing": 2,
+            "not_configured": 8
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 13,
+          "denominator": 13,
+          "coverage": {
+            "success": 13,
+            "failed": 0,
+            "missing": 2,
+            "not_configured": 17
+          }
+        }
+      }
+    },
+    {
+      "key": 7,
+      "mr_count": 44,
+      "metrics": {
+        "E1": {
+          "value": 0.4772727272727273,
+          "numerator": 21,
+          "denominator": 44,
+          "coverage": {
+            "opened": 12,
+            "closed": 11,
+            "merged": 21
+          }
+        },
+        "E2": {
+          "value": 0.45454545454545453,
+          "numerator": 20,
+          "denominator": 44,
+          "coverage": {
+            "opened": 12,
+            "closed": 11,
+            "merged": 21,
+            "released": 20
+          }
+        },
+        "E3": {
+          "value": 0.25,
+          "numerator": 11,
+          "denominator": 44,
+          "coverage": {
+            "opened": 12,
+            "closed": 11,
+            "merged": 21
+          }
+        },
+        "E4": {
+          "value": 0.4621212121212121,
+          "numerator": 61,
+          "denominator": 132,
+          "coverage": {
+            "excluded": 5,
+            "resolved": 71,
+            "unresolved": 61
+          }
+        },
+        "E5": {
+          "value": 0.15492957746478872,
+          "numerator": 11,
+          "denominator": 71,
+          "coverage": {
+            "self": 11,
+            "other": 60,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.875,
+          "numerator": 21,
+          "denominator": 24,
+          "coverage": {
+            "success": 21,
+            "failed": 3,
+            "missing": 4,
+            "not_configured": 16
+          }
+        },
+        "E7": {
+          "value": 0.4782608695652174,
+          "numerator": 11,
+          "denominator": 23,
+          "coverage": {
+            "success": 11,
+            "failed": 12,
+            "missing": 4,
+            "not_configured": 17
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 15,
+          "denominator": 15,
+          "coverage": {
+            "success": 15,
+            "failed": 0,
+            "missing": 4,
+            "not_configured": 25
+          }
+        }
+      }
+    },
+    {
+      "key": 8,
+      "mr_count": 34,
+      "metrics": {
+        "E1": {
+          "value": 0.5588235294117647,
+          "numerator": 19,
+          "denominator": 34,
+          "coverage": {
+            "opened": 6,
+            "closed": 9,
+            "merged": 19
+          }
+        },
+        "E2": {
+          "value": 0.5294117647058824,
+          "numerator": 18,
+          "denominator": 34,
+          "coverage": {
+            "opened": 6,
+            "closed": 9,
+            "merged": 19,
+            "released": 18
+          }
+        },
+        "E3": {
+          "value": 0.2647058823529412,
+          "numerator": 9,
+          "denominator": 34,
+          "coverage": {
+            "opened": 6,
+            "closed": 9,
+            "merged": 19
+          }
+        },
+        "E4": {
+          "value": 0.49107142857142855,
+          "numerator": 55,
+          "denominator": 112,
+          "coverage": {
+            "excluded": 1,
+            "resolved": 57,
+            "unresolved": 55
+          }
+        },
+        "E5": {
+          "value": 0.2982456140350877,
+          "numerator": 17,
+          "denominator": 57,
+          "coverage": {
+            "self": 17,
+            "other": 40,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.8333333333333334,
+          "numerator": 15,
+          "denominator": 18,
+          "coverage": {
+            "success": 15,
+            "failed": 3,
+            "missing": 2,
+            "not_configured": 14
+          }
+        },
+        "E7": {
+          "value": 0.782608695652174,
+          "numerator": 18,
+          "denominator": 23,
+          "coverage": {
+            "success": 18,
+            "failed": 5,
+            "missing": 2,
+            "not_configured": 9
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 10,
+          "denominator": 10,
+          "coverage": {
+            "success": 10,
+            "failed": 0,
+            "missing": 2,
+            "not_configured": 22
+          }
+        }
+      }
+    },
+    {
+      "key": 9,
+      "mr_count": 33,
+      "metrics": {
+        "E1": {
+          "value": 0.5757575757575758,
+          "numerator": 19,
+          "denominator": 33,
+          "coverage": {
+            "opened": 6,
+            "closed": 8,
+            "merged": 19
+          }
+        },
+        "E2": {
+          "value": 0.45454545454545453,
+          "numerator": 15,
+          "denominator": 33,
+          "coverage": {
+            "opened": 6,
+            "closed": 8,
+            "merged": 19,
+            "released": 15
+          }
+        },
+        "E3": {
+          "value": 0.24242424242424243,
+          "numerator": 8,
+          "denominator": 33,
+          "coverage": {
+            "opened": 6,
+            "closed": 8,
+            "merged": 19
+          }
+        },
+        "E4": {
+          "value": 0.48148148148148145,
+          "numerator": 65,
+          "denominator": 135,
+          "coverage": {
+            "excluded": 3,
+            "resolved": 70,
+            "unresolved": 65
+          }
+        },
+        "E5": {
+          "value": 0.12857142857142856,
+          "numerator": 9,
+          "denominator": 70,
+          "coverage": {
+            "self": 9,
+            "other": 61,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.9523809523809523,
+          "numerator": 20,
+          "denominator": 21,
+          "coverage": {
+            "success": 20,
+            "failed": 1,
+            "missing": 3,
+            "not_configured": 9
+          }
+        },
+        "E7": {
+          "value": 0.6818181818181818,
+          "numerator": 15,
+          "denominator": 22,
+          "coverage": {
+            "success": 15,
+            "failed": 7,
+            "missing": 3,
+            "not_configured": 8
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 13,
+          "denominator": 13,
+          "coverage": {
+            "success": 13,
+            "failed": 0,
+            "missing": 3,
+            "not_configured": 17
+          }
+        }
+      }
+    },
+    {
+      "key": 10,
+      "mr_count": 9,
+      "metrics": {
+        "E1": {
+          "value": 0.2222222222222222,
+          "numerator": 2,
+          "denominator": 9,
+          "coverage": {
+            "opened": 5,
+            "closed": 2,
+            "merged": 2
+          }
+        },
+        "E2": {
+          "value": 0.2222222222222222,
+          "numerator": 2,
+          "denominator": 9,
+          "coverage": {
+            "opened": 5,
+            "closed": 2,
+            "merged": 2,
+            "released": 2
+          }
+        },
+        "E3": {
+          "value": 0.2222222222222222,
+          "numerator": 2,
+          "denominator": 9,
+          "coverage": {
+            "opened": 5,
+            "closed": 2,
+            "merged": 2
+          }
+        },
+        "E4": {
+          "value": 0.43243243243243246,
+          "numerator": 16,
+          "denominator": 37,
+          "coverage": {
+            "excluded": 1,
+            "resolved": 21,
+            "unresolved": 16
+          }
+        },
+        "E5": {
+          "value": 0.14285714285714285,
+          "numerator": 3,
+          "denominator": 21,
+          "coverage": {
+            "self": 3,
+            "other": 18,
+            "unknown": 0
+          }
+        },
+        "E6": {
+          "value": 0.8333333333333334,
+          "numerator": 5,
+          "denominator": 6,
+          "coverage": {
+            "success": 5,
+            "failed": 1,
+            "missing": 1,
+            "not_configured": 2
+          }
+        },
+        "E7": {
+          "value": 0.6666666666666666,
+          "numerator": 4,
+          "denominator": 6,
+          "coverage": {
+            "success": 4,
+            "failed": 2,
+            "missing": 1,
+            "not_configured": 2
+          }
+        },
+        "E8": {
+          "value": 1.0,
+          "numerator": 5,
+          "denominator": 5,
+          "coverage": {
+            "success": 5,
+            "failed": 0,
+            "missing": 1,
+            "not_configured": 3
+          }
+        }
+      }
+    }
+  ]
+}
