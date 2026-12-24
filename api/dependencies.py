@@ -16,6 +16,7 @@ def get_repository() -> SQLiteRepository:
 
 
 def get_snapshot() -> RepositorySnapshot:
+    """Свежий снимок на каждый запрос — единый snapshot для всех метрик."""
     return get_repository().read_snapshot(
         calculated_at=datetime.now(timezone.utc)
     )

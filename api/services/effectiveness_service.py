@@ -136,11 +136,19 @@ def get_actor_profile(
     actor_types: list[str] | None = None,
     roles: list[str | None] | None = None,
 ) -> dict[str, Any]:
-    profile = _profile_from_request(weights or {}, thresholds, name)
+    if not weights:
+        weights = {
+            "E1": 20, "E2": 15, "E3": 10, "E4": 15,
+            "E5": 15, "E6": 8, "E7": 12, "E8": 5,
+        }
+    profile = _profile_from_request(weights, thresholds, name)
     scope = _scope(
-        created_from=created_from, created_to=created_to,
-        project_ids=project_ids, author_ids=(agent_id,),
-        actor_types=actor_types, roles=roles,
+        created_from=created_from,
+        created_to=created_to,
+        project_ids=project_ids,
+        author_ids=(agent_id,),
+        actor_types=actor_types,
+        roles=roles,
     )
     report = compute_effectiveness(
         snapshot.mrs,
