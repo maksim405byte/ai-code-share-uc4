@@ -1,0 +1,554 @@
+openapi: 3.1.0
+info:
+  title: AI Code Share API (UC-4)
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      tags:
+      - health
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: string
+                type: object
+                title: Response Health Health Get
+  /api/v1/meta:
+    get:
+      tags:
+      - meta
+      summary: Meta
+      operationId: meta_api_v1_meta_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meta'
+  /api/v1/ai-share:
+    get:
+      tags:
+      - ai-share
+      summary: Ai Share
+      operationId: ai_share_api_v1_ai_share_get
+      parameters:
+      - name: release
+        in: query
+        required: false
+        schema:
+          type: string
+          default: all
+          title: Release
+      - name: coverage
+        in: query
+        required: false
+        schema:
+          type: string
+          default: merged
+          title: Coverage
+      - name: measure
+        in: query
+        required: false
+        schema:
+          type: string
+          default: churn
+          title: Measure
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          type: string
+          default: project
+          title: Group By
+      - name: actor_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Type
+      - name: label
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Label
+      - name: author
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Author
+      - name: role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiShareResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/ai-share/trend:
+    get:
+      tags:
+      - ai-share
+      summary: Trend
+      operationId: trend_api_v1_ai_share_trend_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrendResponse'
+  /api/v1/ai-share/explain:
+    get:
+      tags:
+      - ai-share
+      summary: Explain
+      operationId: explain_api_v1_ai_share_explain_get
+      parameters:
+      - name: release
+        in: query
+        required: false
+        schema:
+          type: string
+          default: all
+          title: Release
+      - name: coverage
+        in: query
+        required: false
+        schema:
+          type: string
+          default: merged
+          title: Coverage
+      - name: measure
+        in: query
+        required: false
+        schema:
+          type: string
+          default: churn
+          title: Measure
+      - name: actor_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Type
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Group By
+      - name: group_key
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Group Key
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExplainResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/export/ai-share:
+    get:
+      tags:
+      - export
+      summary: Export Ai Share
+      operationId: export_ai_share_api_v1_export_ai_share_get
+      parameters:
+      - name: release
+        in: query
+        required: false
+        schema:
+          type: string
+          default: all
+          title: Release
+      - name: coverage
+        in: query
+        required: false
+        schema:
+          type: string
+          default: merged
+          title: Coverage
+      - name: measure
+        in: query
+        required: false
+        schema:
+          type: string
+          default: churn
+          title: Measure
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          default: csv
+          title: Format
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    AiShareResponse:
+      properties:
+        totals:
+          $ref: '#/components/schemas/Totals'
+        groups:
+          items:
+            $ref: '#/components/schemas/Group'
+          type: array
+          title: Groups
+      type: object
+      required:
+      - totals
+      - groups
+      title: AiShareResponse
+    CategoryCounts:
+      properties:
+        churn_lines:
+          type: integer
+          title: Churn Lines
+        added_lines:
+          type: integer
+          title: Added Lines
+        mr_count:
+          type: integer
+          title: Mr Count
+        share:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Share
+      type: object
+      required:
+      - churn_lines
+      - added_lines
+      - mr_count
+      - share
+      title: CategoryCounts
+    ExplainResponse:
+      properties:
+        rows:
+          items:
+            $ref: '#/components/schemas/Row'
+          type: array
+          title: Rows
+      type: object
+      required:
+      - rows
+      title: ExplainResponse
+    Group:
+      properties:
+        churn_lines:
+          type: integer
+          title: Churn Lines
+        added_lines:
+          type: integer
+          title: Added Lines
+        mr_count:
+          type: integer
+          title: Mr Count
+        key:
+          title: Key
+        label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Label
+        author:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Author
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+        actor_type:
+          anyOf:
+          - type: string
+            enum:
+            - ai_agent
+            - human
+            - unknown
+          - type: 'null'
+          title: Actor Type
+        ai:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ai
+        share_of_slice:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Share Of Slice
+        categories:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/CategoryCounts'
+            propertyNames:
+              enum:
+              - ai_agent
+              - human
+              - unknown
+            type: object
+          - type: 'null'
+          title: Categories
+      type: object
+      required:
+      - churn_lines
+      - added_lines
+      - mr_count
+      - key
+      title: Group
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Meta:
+      properties:
+        metric_version:
+          type: string
+          title: Metric Version
+        contract_version:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Contract Version
+        dataset_sha256:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dataset Sha256
+      type: object
+      required:
+      - metric_version
+      title: Meta
+    Point:
+      properties:
+        release_tag:
+          type: string
+          title: Release Tag
+        released_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Released At
+        shares:
+          additionalProperties:
+            anyOf:
+            - type: number
+            - type: 'null'
+          propertyNames:
+            enum:
+            - ai_agent
+            - human
+            - unknown
+          type: object
+          title: Shares
+        ai_delta_pp:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Ai Delta Pp
+        mr_count:
+          type: integer
+          title: Mr Count
+        churn_lines:
+          type: integer
+          title: Churn Lines
+      type: object
+      required:
+      - release_tag
+      - shares
+      - ai_delta_pp
+      - mr_count
+      - churn_lines
+      title: Point
+    Row:
+      properties:
+        project_id:
+          type: integer
+          title: Project Id
+        iid:
+          type: integer
+          title: Iid
+        file_path:
+          type: string
+          title: File Path
+        churn_lines:
+          type: integer
+          title: Churn Lines
+        added_lines:
+          type: integer
+          title: Added Lines
+        actor_type:
+          type: string
+          enum:
+          - ai_agent
+          - human
+          - unknown
+          title: Actor Type
+        author_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Author Id
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+        extension:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Extension
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        release_tag:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Release Tag
+        files:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/Row'
+            type: array
+          - type: 'null'
+          title: Files
+      type: object
+      required:
+      - project_id
+      - iid
+      - file_path
+      - churn_lines
+      - added_lines
+      - actor_type
+      title: Row
+    Totals:
+      properties:
+        churn_lines:
+          type: integer
+          title: Churn Lines
+        added_lines:
+          type: integer
+          title: Added Lines
+        mr_count:
+          type: integer
+          title: Mr Count
+        categories:
+          additionalProperties:
+            $ref: '#/components/schemas/CategoryCounts'
+          propertyNames:
+            enum:
+            - ai_agent
+            - human
+            - unknown
+          type: object
+          title: Categories
+      type: object
+      required:
+      - churn_lines
+      - added_lines
+      - mr_count
+      - categories
+      title: Totals
+    TrendResponse:
+      properties:
+        points:
+          items:
+            $ref: '#/components/schemas/Point'
+          type: array
+          title: Points
+      type: object
+      required:
+      - points
+      title: TrendResponse
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
