@@ -142,8 +142,8 @@ python3.11 -m venv .venv
 |---|---|
 | `EffectivenessMR` | `project_id: int`, `iid: int`, `state: Literal["opened", "closed", "merged"]`, `created_at: datetime`, `author_id: int \| None = None`, `actor_type: str \| None = None`, `role: str \| None = None`, `release_tag: str \| None = None`. |
 | `DiscussionThread` | `mr_key: MRKey`, `discussion_id: str`, `notes: tuple[DiscussionNote, ...]`, `individual_note: bool = False`. Один объект соответствует одному обсуждению. |
-| `DiscussionNote` | `system: bool`, `resolvable: bool`, `resolved: bool`, `resolved_by: int \| None = None`. У1 передаёт ID из `resolved_by.id` при наличии известного актора. |
-| `PipelineResult` | `mr_key: MRKey`, `lint: CheckStatusInput = "missing"`, `tests: CheckStatusInput = "missing"`, `sast: CheckStatusInput = "missing"`. В модели хранятся нормализованные `success`, `failed`, `missing`, `not_configured`. |
+| `DiscussionNote` | `system: bool`, `resolvable: bool`, `resolved: bool`, `resolved_by: int \| None = None`, `note_id: int \| None = None`. ID resolver сохраняется при наличии известного актора. |
+| `PipelineResult` | `mr_key: MRKey`, `lint: CheckStatusInput = "missing"`, `tests: CheckStatusInput = "missing"`, `sast: CheckStatusInput = "missing"`, `run_seq: int \| None = None`. В модели хранятся нормализованные `success`, `failed`, `missing`, `not_configured`. |
 | `EffectivenessScope` | `created_from: datetime \| None`, `created_to: datetime \| None`, `project_ids: tuple[int, ...] \| None`, `author_ids: tuple[int \| None, ...] \| None`, `actor_types: tuple[ActorCategory, ...] \| None`, `roles: tuple[str \| None, ...] \| None`. По умолчанию каждое поле равно `None`. |
 
 У MR ключ `(project_id, iid)`, `discussion_id` уникален во всём снимке, у итогового pipeline ключ совпадает с ключом MR. При дубле ключа или ссылке на MR вне переданного набора ядро возвращает `ValueError` до применения фильтров. Срез включает все три состояния MR.
@@ -180,6 +180,60 @@ compute_effectiveness(
 | E8 | Успешные SAST / выполненные SAST | `success`, `failed`, `missing`, `not_configured` |
 
 Для E4 сумма счётчиков покрытия даёт число переданных тредов по выбранным MR, для E5 — число разрешённых. Покрытие каждой проверки суммируется до количества выбранных MR. Срез без тредов даёт нулевое покрытие E4 и E5. Из тредов в снимке невозможно вывести полноту их выгрузки.
+
+## Детализация E1–E8 для У3
+
+```python
+# core.effectiveness
+explain_effectiveness(
+    records: Iterable[EffectivenessMR],
+    *,
+    metric: EffectivenessMetric,
+    discussions: Iterable[DiscussionThread] = (),
+    pipelines: Iterable[PipelineResult] = (),
+    scope: EffectivenessScope = DEFAULT_EFFECTIVENESS_SCOPE,
+    group_by: EffectivenessGroupBy | None = None,
+) -> EffectivenessTraceReport
+```
+
+`EffectivenessTraceReport` — JSON-совместимый словарь с пятью полями.
+
+| Поле | Формат |
+|---|---|
+| `metric` | Один из кодов E1–E8. |
+| `group_by` | `author`, `actor_type`, `role`, `project` или `null`. |
+| `totals` | `{mr_count, numerator, denominator, value, coverage}` для выбранной метрики. |
+| `groups` | Список объектов `{key, mr_count, numerator, denominator, value, coverage}`. Состав и порядок групп совпадают с `compute_effectiveness`. При `group_by=None` список пуст. |
+| `rows` | Список строк детализации. Порядок MR и порядок тредов внутри каждого MR следуют входным записям. |
+
+У каждой строки есть `kind`, `project_id`, `iid`, `group_key`, `author_id`, `actor_type`, `role`, `status`, `numerator_contribution`, `denominator_contribution` и `coverage`. Поля автора и ключ группы берутся из MR. При отсутствии группировки `group_key=null`. У каждой строки `coverage` содержит все ключи покрытия выбранной метрики. Суммы вкладов и счётчиков по строкам совпадают с итогами и со своей группой. `mr_count` относится ко всем MR в срезе или группе. Например, у группы с MR без тредов значение E4 равно `null`, счётчики нулевые, а строк для этой группы нет.
+
+| Метрики | Строки и дополнительные поля |
+|---|---|
+| E1–E3 | `kind="mr"`, одна строка на MR. `status` равен состоянию MR. `created_at` — ISO 8601 в UTC, `release_tag` — тег или `null`. |
+| E4–E5 | `kind="thread"`, одна строка на тред, включая исключённые и неразрешённые. Поля `discussion_id`, `individual_note`, `exclusion_reason`, `resolver_status`, `resolved_by`, `notes`. `status` принимает `excluded`, `unresolved` или `resolved`. |
+| E6–E8 | `kind="check"`, одна строка на MR. `check` равен `lint`, `tests` или `sast`. `status` — нормализованный статус проверки. `has_pipeline` показывает наличие запуска, `run_seq` содержит его номер, если он известен. |
+
+У треда `exclusion_reason` принимает `individual_note`, `no_notes`, `no_resolvable_notes` или `null`. Для разрешённого треда `resolver_status` принимает `self`, `other`, `unknown` или `ambiguous` при нескольких известных resolver. `ambiguous` входит в покрытие `unknown` метрики E5. `resolved_by` содержит ID однозначного известного resolver. Для исключённых и неразрешённых тредов оба поля resolver равны `null`. `notes` сохраняет все нормализованные заметки, включая служебные, с полями `note_id`, `system`, `resolvable`, `resolved`, `resolved_by`. Вклады указаны только у строки треда.
+
+При отсутствии запуска строка CI имеет `status="missing"`, `has_pipeline=false`, `run_seq=null`. При наличии запуска без результата конкретной проверки статус такой же, а `has_pipeline=true`. В обоих случаях вклад в знаменатель равен 0, покрытие `missing` увеличивается на 1. SQLite-адаптер сохраняет `note_id` и `run_seq`. Для входов без этих ID соответствующие поля равны `null`.
+
+```python
+from core.effectiveness import explain_effectiveness
+from core.effectiveness_models import EffectivenessScope
+from core.effectiveness_repository import SQLiteEffectivenessRepository
+
+snapshot = SQLiteEffectivenessRepository("data/ai_share.db").read_snapshot()
+trace = explain_effectiveness(
+    snapshot.mrs,
+    metric="E5",
+    discussions=snapshot.discussions,
+    pipelines=snapshot.pipelines,
+    scope=EffectivenessScope(actor_types=("ai_agent",)),
+    group_by="author",
+)
+assert sum(row["numerator_contribution"] for row in trace["rows"]) == trace["totals"]["numerator"]
+```
 
 ## Допущения для согласования с У1 и У3
 
