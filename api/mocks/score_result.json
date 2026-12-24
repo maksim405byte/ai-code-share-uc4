@@ -1,0 +1,147 @@
+{
+  "score": 55.22951496722763,
+  "profile": "demo",
+  "mr_count": 260,
+  "metrics": {
+    "E1": {
+      "value": 0.4846153846153846,
+      "numerator": 126,
+      "denominator": 260,
+      "coverage": {
+        "opened": 69,
+        "closed": 65,
+        "merged": 126
+      },
+      "weight": 20,
+      "normalized_value": 0.4846153846153846,
+      "coverage_ratio": 1.0,
+      "contribution": 9.692307692307692,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E2": {
+      "value": 0.4346153846153846,
+      "numerator": 113,
+      "denominator": 260,
+      "coverage": {
+        "opened": 69,
+        "closed": 65,
+        "merged": 126,
+        "released": 113
+      },
+      "weight": 15,
+      "normalized_value": 0.4346153846153846,
+      "coverage_ratio": 1.0,
+      "contribution": 6.519230769230769,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E3": {
+      "value": 0.25,
+      "numerator": 65,
+      "denominator": 260,
+      "coverage": {
+        "opened": 69,
+        "closed": 65,
+        "merged": 126
+      },
+      "weight": 10,
+      "normalized_value": 0.75,
+      "coverage_ratio": 1.0,
+      "contribution": 7.5,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E4": {
+      "value": 0.4501039501039501,
+      "numerator": 433,
+      "denominator": 962,
+      "coverage": {
+        "excluded": 26,
+        "resolved": 529,
+        "unresolved": 433
+      },
+      "weight": 15,
+      "normalized_value": 0.5498960498960499,
+      "coverage_ratio": 0.9736842105263158,
+      "contribution": 8.248440748440748,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E5": {
+      "value": 0.2551984877126654,
+      "numerator": 135,
+      "denominator": 529,
+      "coverage": {
+        "self": 135,
+        "other": 394,
+        "unknown": 0
+      },
+      "weight": 15,
+      "normalized_value": 0.2551984877126654,
+      "coverage_ratio": 1.0,
+      "contribution": 3.827977315689981,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E6": {
+      "value": 0.8051948051948052,
+      "numerator": 124,
+      "denominator": 154,
+      "coverage": {
+        "success": 124,
+        "failed": 30,
+        "missing": 19,
+        "not_configured": 87
+      },
+      "weight": 8,
+      "normalized_value": 0.8051948051948052,
+      "coverage_ratio": 0.5923076923076923,
+      "contribution": 6.441558441558443,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E7": {
+      "value": 0.6666666666666666,
+      "numerator": 116,
+      "denominator": 174,
+      "coverage": {
+        "success": 116,
+        "failed": 58,
+        "missing": 19,
+        "not_configured": 67
+      },
+      "weight": 12,
+      "normalized_value": 0.6666666666666666,
+      "coverage_ratio": 0.6692307692307692,
+      "contribution": 7.999999999999999,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    },
+    "E8": {
+      "value": 1.0,
+      "numerator": 91,
+      "denominator": 91,
+      "coverage": {
+        "success": 91,
+        "failed": 0,
+        "missing": 19,
+        "not_configured": 150
+      },
+      "weight": 5,
+      "normalized_value": 1.0,
+      "coverage_ratio": 0.35,
+      "contribution": 5.0,
+      "min_denominator": 1,
+      "min_coverage": 0.0,
+      "reasons": []
+    }
+  }
+}
