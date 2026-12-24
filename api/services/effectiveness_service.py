@@ -134,7 +134,7 @@ def get_actor_profile(
     *,
     agent_id: int,
     weights: dict[str, float] | None = None,
-    thresholds: dict[str, dict[str, float]] | None = None,
+    thresholds: dict[str, dict[str, float]] | None = None,   # <-- уже есть
     name: str | None = None,
     created_from: str | None = None,
     created_to: str | None = None,
@@ -144,6 +144,7 @@ def get_actor_profile(
 ) -> dict[str, Any]:
     profile = _profile_from_request(weights, thresholds, name)
 
+    
     # Скоуп для профиля агента — с author_ids=(agent_id,)
     agent_scope = _scope(
         created_from=created_from, created_to=created_to,
@@ -163,7 +164,7 @@ def get_actor_profile(
     compare_scope = _scope(
         created_from=created_from, created_to=created_to,
         project_ids=project_ids, author_ids=None,
-        actor_types=actor_types, roles=roles,
+        actor_types=None, roles=roles,
     )
     comparison = compare_agent_effectiveness(
         snapshot.mrs,
@@ -274,4 +275,4 @@ def _matches(mr: EffectivenessMR, scope: EffectivenessScope) -> bool:
         return False
     if scope.roles is not None and mr.role not in scope.roles:
         return False
-    return True
+    return True 

@@ -23,19 +23,23 @@ def export_effectiveness(
 
     weights = body.get("weights") or None
     group_by = body.get("group_by", "actor_type")
-    data = svc.post_score(
-        snapshot,
-        weights=weights,
-        thresholds=body.get("thresholds"),
-        name=body.get("name"),
-        group_by=group_by,
-        created_from=body.get("created_from"),
-        created_to=body.get("created_to"),
-        project_ids=body.get("project_ids"),
-        author_ids=body.get("author_ids"),
-        actor_types=body.get("actor_types"),
-        roles=body.get("roles"),
-    )
+    try:
+        data = svc.post_score(
+            snapshot,
+            weights=weights,
+            thresholds=body.get("thresholds"),
+            name=body.get("name"),
+            group_by=group_by,
+            created_from=body.get("created_from"),
+            created_to=body.get("created_to"),
+            project_ids=body.get("project_ids"),
+            author_ids=body.get("author_ids"),
+            actor_types=body.get("actor_types"),
+            roles=body.get("roles"),
+        )
+    except (ValueError, TypeError, KeyError) as e:
+        raise HTTPException(400, str(e))
+
     fname = f"effectiveness_{group_by}"
 
     if format == "json":

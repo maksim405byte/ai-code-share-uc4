@@ -1,7 +1,10 @@
 openapi: 3.1.0
 info:
-  title: AI Code Share API (UC-4)
-  version: 1.0.0
+  title: AI Code Share API (UC-4 + UC-3)
+  version: 1.1.0
+  description: |
+    API для UC-4 (AI Code Share) и UC-3 (эффективность AI-агентов).
+    Контракт данных: contracts/data-contract.v1.md
 paths:
   /health:
     get:
@@ -237,6 +240,410 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/effectiveness:
+    get:
+      tags:
+      - effectiveness
+      summary: Отчёт по эффективности (UC-3)
+      operationId: get_effectiveness
+      parameters:
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            enum:
+            - author
+            - actor_type
+            - role
+            - project
+          - type: 'null'
+          title: Group By
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+      - name: project_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+      - name: author_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: integer
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Author Ids
+      - name: actor_types
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Actor Types
+      - name: roles
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivenessReport'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/effectiveness/actors/{agent_id}:
+    get:
+      tags:
+      - effectiveness
+      summary: Профиль агента и сравнение (UC-3)
+      operationId: get_actor_profile
+      parameters:
+      - name: agent_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Agent Id
+      - name: weights
+        in: query
+        required: false
+        description: 'JSON-объект весов, напр. {"E1":20,"E2":15}'
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Weights
+      - name: thresholds
+        in: query
+        required: false
+        description: 'JSON-объект порогов, напр. {"E1":{"min_denominator":5}}'
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Thresholds
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+      - name: project_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+      - name: actor_types
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Actor Types
+      - name: roles
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorProfileResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Agent Not Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/effectiveness/score:
+    post:
+      tags:
+      - effectiveness
+      summary: Расчёт скора по весам и порогам (UC-3)
+      operationId: post_score
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/effectiveness/explain:
+    get:
+      tags:
+      - effectiveness
+      summary: Детализация расчёта (UC-3)
+      operationId: get_explain
+      parameters:
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            enum:
+            - author
+            - actor_type
+            - role
+            - project
+          - type: 'null'
+          title: Group By
+      - name: actor_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Type
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+      - name: project_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+      - name: author_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: integer
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Author Ids
+      - name: actor_types
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Actor Types
+      - name: roles
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivenessExplainResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/effectiveness/export:
+    post:
+      tags:
+      - export
+      summary: Экспорт скора (UC-3)
+      operationId: export_effectiveness
+      parameters:
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - csv
+          - xlsx
+          - json
+          default: csv
+          title: Format
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScoreRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/csv:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: string
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/actors:
+    get:
+      tags:
+      - actors
+      summary: Список акторов (UC-3)
+      operationId: get_actors
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActorsResponse'
 components:
   schemas:
     AiShareResponse:
@@ -552,3 +959,618 @@ components:
       - msg
       - type
       title: ValidationError
+    ErrorResponse:
+      properties:
+        code:
+          type: string
+          title: Code
+        message:
+          type: string
+          title: Message
+        details:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Details
+      type: object
+      required:
+      - code
+      - message
+      title: ErrorResponse
+    MetricResult:
+      properties:
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        numerator:
+          type: integer
+          title: Numerator
+        denominator:
+          type: integer
+          title: Denominator
+        coverage:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Coverage
+      type: object
+      required:
+      - value
+      - numerator
+      - denominator
+      - coverage
+      title: MetricResult
+    Metrics:
+      properties:
+        E1:
+          $ref: '#/components/schemas/MetricResult'
+        E2:
+          $ref: '#/components/schemas/MetricResult'
+        E3:
+          $ref: '#/components/schemas/MetricResult'
+        E4:
+          $ref: '#/components/schemas/MetricResult'
+        E5:
+          $ref: '#/components/schemas/MetricResult'
+        E6:
+          $ref: '#/components/schemas/MetricResult'
+        E7:
+          $ref: '#/components/schemas/MetricResult'
+        E8:
+          $ref: '#/components/schemas/MetricResult'
+      type: object
+      required:
+      - E1
+      - E2
+      - E3
+      - E4
+      - E5
+      - E6
+      - E7
+      - E8
+      title: Metrics
+    EffectivenessTotals:
+      properties:
+        mr_count:
+          type: integer
+          title: Mr Count
+        metrics:
+          $ref: '#/components/schemas/Metrics'
+      type: object
+      required:
+      - mr_count
+      - metrics
+      title: EffectivenessTotals
+    EffectivenessGroup:
+      properties:
+        mr_count:
+          type: integer
+          title: Mr Count
+        metrics:
+          $ref: '#/components/schemas/Metrics'
+        key:
+          anyOf:
+          - type: integer
+          - type: string
+          - type: 'null'
+          title: Key
+      type: object
+      required:
+      - mr_count
+      - metrics
+      - key
+      title: EffectivenessGroup
+    EffectivenessReport:
+      properties:
+        group_by:
+          anyOf:
+          - type: string
+            enum:
+            - author
+            - actor_type
+            - role
+            - project
+          - type: 'null'
+          title: Group By
+        totals:
+          $ref: '#/components/schemas/EffectivenessTotals'
+        groups:
+          items:
+            $ref: '#/components/schemas/EffectivenessGroup'
+          type: array
+          title: Groups
+      type: object
+      required:
+      - group_by
+      - totals
+      - groups
+      title: EffectivenessReport
+    Insufficiency:
+      properties:
+        code:
+          type: string
+          title: Code
+        actual:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Actual
+        required:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Required
+      type: object
+      required:
+      - code
+      title: Insufficiency
+    ScoredMetric:
+      properties:
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        numerator:
+          type: integer
+          title: Numerator
+        denominator:
+          type: integer
+          title: Denominator
+        coverage:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Coverage
+        weight:
+          type: number
+          title: Weight
+        normalized_value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Normalized Value
+        contribution:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Contribution
+        coverage_ratio:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Coverage Ratio
+        min_denominator:
+          type: integer
+          title: Min Denominator
+        min_coverage:
+          type: number
+          title: Min Coverage
+        reasons:
+          items:
+            $ref: '#/components/schemas/Insufficiency'
+          type: array
+          title: Reasons
+      type: object
+      required:
+      - value
+      - numerator
+      - denominator
+      - coverage
+      - weight
+      - normalized_value
+      - contribution
+      - coverage_ratio
+      - min_denominator
+      - min_coverage
+      - reasons
+      title: ScoredMetric
+    ScoreResult:
+      properties:
+        score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Score
+        profile:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Profile
+        mr_count:
+          type: integer
+          title: Mr Count
+        metrics:
+          additionalProperties:
+            $ref: '#/components/schemas/ScoredMetric'
+          propertyNames:
+            enum:
+            - E1
+            - E2
+            - E3
+            - E4
+            - E5
+            - E6
+            - E7
+            - E8
+          type: object
+          title: Metrics
+      type: object
+      required:
+      - score
+      - profile
+      - mr_count
+      - metrics
+      title: ScoreResult
+    AgentScore:
+      properties:
+        score:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Score
+        profile:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Profile
+        mr_count:
+          type: integer
+          title: Mr Count
+        metrics:
+          additionalProperties:
+            $ref: '#/components/schemas/ScoredMetric'
+          propertyNames:
+            enum:
+            - E1
+            - E2
+            - E3
+            - E4
+            - E5
+            - E6
+            - E7
+            - E8
+          type: object
+          title: Metrics
+        agent_id:
+          type: integer
+          title: Agent Id
+      type: object
+      required:
+      - score
+      - profile
+      - mr_count
+      - metrics
+      - agent_id
+      title: AgentScore
+    AgentComparison:
+      properties:
+        agent:
+          $ref: '#/components/schemas/AgentScore'
+        humans:
+          $ref: '#/components/schemas/ScoreResult'
+        other_agents:
+          $ref: '#/components/schemas/ScoreResult'
+        peers:
+          items:
+            $ref: '#/components/schemas/AgentScore'
+          type: array
+          title: Peers
+      type: object
+      required:
+      - agent
+      - humans
+      - other_agents
+      - peers
+      title: AgentComparison
+    ActorProfileResponse:
+      properties:
+        agent:
+          $ref: '#/components/schemas/AgentScore'
+        comparison:
+          $ref: '#/components/schemas/AgentComparison'
+      type: object
+      required:
+      - agent
+      - comparison
+      title: ActorProfileResponse
+    ScoreResponse:
+      properties:
+        totals:
+          $ref: '#/components/schemas/ScoreResult'
+        groups:
+          items:
+            type: object
+            properties:
+              key:
+                anyOf:
+                - type: integer
+                - type: string
+                - type: 'null'
+              score:
+                $ref: '#/components/schemas/ScoreResult'
+            required:
+            - key
+            - score
+          type: array
+          title: Groups
+      type: object
+      required:
+      - totals
+      - groups
+      title: ScoreResponse
+    ScoreRequest:
+      properties:
+        weights:
+          additionalProperties:
+            type: number
+          propertyNames:
+            enum:
+            - E1
+            - E2
+            - E3
+            - E4
+            - E5
+            - E6
+            - E7
+            - E8
+          type: object
+          title: Weights
+        thresholds:
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: number
+          propertyNames:
+            enum:
+            - E1
+            - E2
+            - E3
+            - E4
+            - E5
+            - E6
+            - E7
+            - E8
+          type: object
+          default: {}
+          title: Thresholds
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        group_by:
+          type: string
+          enum:
+          - author
+          - actor_type
+          - role
+          - project
+          default: actor_type
+          title: Group By
+        created_from:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+        created_to:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+        project_ids:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+        author_ids:
+          anyOf:
+          - items:
+              anyOf:
+              - type: integer
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Author Ids
+        actor_types:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - ai_agent
+              - human
+              - unknown
+            type: array
+          - type: 'null'
+          title: Actor Types
+        roles:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      type: object
+      required:
+      - weights
+      title: ScoreRequest
+    EffectivenessExplainRow:
+      properties:
+        kind:
+          type: string
+          enum:
+          - mr
+          title: Kind
+        project_id:
+          type: integer
+          title: Project Id
+        iid:
+          type: integer
+          title: Iid
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        created_at:
+          type: string
+          title: Created At
+        author_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Author Id
+        actor_type:
+          type: string
+          enum:
+          - ai_agent
+          - human
+          - unknown
+          title: Actor Type
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+        release_tag:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Release Tag
+      type: object
+      required:
+      - kind
+      - project_id
+      - iid
+      - created_at
+      - actor_type
+      title: EffectivenessExplainRow
+    EffectivenessExplainThread:
+      properties:
+        kind:
+          type: string
+          enum:
+          - thread
+          title: Kind
+        project_id:
+          type: integer
+          title: Project Id
+        iid:
+          type: integer
+          title: Iid
+        discussion_id:
+          type: string
+          title: Discussion Id
+        individual_note:
+          type: boolean
+          title: Individual Note
+        notes:
+          items:
+            type: object
+          type: array
+          title: Notes
+      type: object
+      required:
+      - kind
+      - project_id
+      - iid
+      - discussion_id
+      - notes
+      title: EffectivenessExplainThread
+    EffectivenessExplainPipeline:
+      properties:
+        kind:
+          type: string
+          enum:
+          - pipeline
+          title: Kind
+        project_id:
+          type: integer
+          title: Project Id
+        iid:
+          type: integer
+          title: Iid
+        lint:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Lint
+        tests:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Tests
+        sast:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Sast
+      type: object
+      required:
+      - kind
+      - project_id
+      - iid
+      title: EffectivenessExplainPipeline
+    EffectivenessExplainResponse:
+      properties:
+        rows:
+          items:
+            $ref: '#/components/schemas/EffectivenessExplainRow'
+          type: array
+          title: Rows
+        threads:
+          items:
+            $ref: '#/components/schemas/EffectivenessExplainThread'
+          type: array
+          title: Threads
+        pipelines:
+          items:
+            $ref: '#/components/schemas/EffectivenessExplainPipeline'
+          type: array
+          title: Pipelines
+      type: object
+      required:
+      - rows
+      - threads
+      - pipelines
+      title: EffectivenessExplainResponse
+    Actor:
+      properties:
+        author_id:
+          type: integer
+          title: Author Id
+        actor_type:
+          type: string
+          enum:
+          - ai_agent
+          - human
+          - unknown
+          title: Actor Type
+        roles:
+          items:
+            type: string
+          type: array
+          title: Roles
+      type: object
+      required:
+      - author_id
+      - actor_type
+      - roles
+      title: Actor
+    ActorsResponse:
+      properties:
+        actors:
+          items:
+            $ref: '#/components/schemas/Actor'
+          type: array
+          title: Actors
+      type: object
+      required:
+      - actors
+      title: ActorsResponse
