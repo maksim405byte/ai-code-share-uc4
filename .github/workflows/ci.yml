@@ -22,12 +22,36 @@ jobs:
           pip install -r requirements-dev.txt
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      - name: Lint (блокирующий для тестов приёмки)
+      - name: Lint (acceptance tests)
         run: ruff check etl tests/acceptance tests/support tests/golden tests/integration/test_etl_*.py tests/unit/test_etl_*.py
 
-      - name: Lint (пока только предупреждения)
+      - name: Lint (non-blocking)
         run: ruff check etl core api tests
         continue-on-error: true
 
       - name: Tests
         run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Frontend tests
+        working-directory: web
+        run: npm test
+
+      - name: Frontend build
+        working-directory: web
+        run: npm run build
