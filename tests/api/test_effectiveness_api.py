@@ -238,3 +238,32 @@ def test_actor_profile_invalid_thresholds_returns_400(client):
     assert r.status_code == 400
     body = r.json()
     assert body["code"] == "HTTP_400"
+
+    
+@pytest.mark.parametrize("bad_thresholds", [
+    {"E1": None},
+    {"E1": []},
+    {"E1": {"min_denominator": None}},
+    {"E1": {"min_denominator": 2.9}},
+    {"E1": {"min_denominator": -0.5}},
+    {"E1": {"min_coverage": -0.1}},
+    {"E1": {"min_coverage": 1.5}},
+    {"E1": {"unknown_field": 1}},
+    {"E99": {"min_denominator": 1}},
+])
+def test_export_invalid_thresholds_returns_400(client, bad_thresholds):
+    """P1: некорректные thresholds → 400, а не 500 (через /export, тело — dict)."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={"weights": {f"E{i}": 1 for i in range(1, 9)}, "thresholds": bad_thresholds},
+    )
+    assert r.status_code == 400
+    assert r.json()["code"] == "HTTP_400"
+
+
+def test_actor_profile_agent_and_comparison_agent_match(client):
+    """P2: профиль агента и comparison.agent считаются по одному скоупу."""
+    r = client.get("/api/v1/effectiveness/actors/1")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["agent"]["mr_count"] == data["comparison"]["agent"]["mr_count"]

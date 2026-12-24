@@ -396,16 +396,6 @@ paths:
             type: array
           - type: 'null'
           title: Project Ids
-      - name: actor_types
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - items:
-              type: string
-            type: array
-          - type: 'null'
-          title: Actor Types
       - name: roles
         in: query
         required: false

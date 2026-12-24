@@ -90,7 +90,6 @@ def actor_profile(
     created_from: str | None = None,
     created_to: str | None = None,
     project_ids: list[int] | None = Query(None),
-    actor_types: list[str] | None = Query(None),
     roles: list[str | None] | None = Query(None),
     snapshot: EffectivenessSnapshot = Depends(get_effectiveness_snapshot),
 ):
@@ -101,11 +100,10 @@ def actor_profile(
         return svc.get_actor_profile(
             snapshot, agent_id=agent_id, weights=w, thresholds=t,
             created_from=created_from, created_to=created_to,
-            project_ids=project_ids, actor_types=actor_types, roles=roles,
+            project_ids=project_ids, roles=roles,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
-
 
 @router.post("/effectiveness/score", response_model=dict)
 def score(

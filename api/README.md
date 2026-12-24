@@ -48,6 +48,7 @@ curl -s "http://localhost:8000/api/v1/export/ai-share?release=v1.1.0&coverage=me
 - `roles` — список строк
 - `group_by` — `author | actor_type | role | project`
 
+`actor_types` в `GET /effectiveness/actors/{agent_id}` не принимается — профиль всегда про `agent_id`.
 `thresholds` в `GET /effectiveness/actors/{agent_id}` — JSON-строка, напр. `{"E1":{"min_denominator":5}}`.
 В `POST /effectiveness/score` и `POST /effectiveness/export` — объект `thresholds` в теле запроса.
 
