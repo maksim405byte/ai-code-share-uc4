@@ -1,5 +1,6 @@
-import { demo, type Actor } from './client'
-const base = demo
+import { type Actor } from './client'
+export const effectivenessDemo = import.meta.env.VITE_USE_EFFECTIVENESS_API !== 'true'
+const base = effectivenessDemo
   ? '/demo-fr4'
   : (import.meta.env.VITE_API_BASE || '/api/v1') + '/effectiveness'
 export const metrics = [

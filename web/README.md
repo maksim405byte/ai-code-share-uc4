@@ -10,7 +10,7 @@ npm run dev
 Открыть http://localhost:5173. Проверки — `npm test` и `npm run build`.
 
 По умолчанию используются файлы из `public/demo`. Это снимки результатов
-`compute_share` и `build_trend` на данных У1, сверенные с main (`0413170`).
+`compute_share` и `build_trend` на данных У1, сверенные с main (`e5bfdbb`).
 Для подписей и детализации использованы представления v_mr_lines и
 v_file_changes. Доли уже выражены в процентах. Клик по карточке, сегменту
 или строке открывает файлы. График всегда показывает M1 для merged.
@@ -26,11 +26,11 @@ v_file_changes. Доли уже выражены в процентах. Клик
 
 ## Подключение У3
 
-`VITE_USE_API=true npm run dev` переключает клиент на /api/v1.
+`VITE_USE_API=true npm run dev` переключает раздел UC-4 на /api/v1.
 Vite проксирует /api на 127.0.0.1:8000. Другой префикс задаётся в VITE_API_BASE.
 Экспорт CSV, XLSX и JSON доступен только в режиме API.
 
-OpenAPI в main пока пуст. Перед приёмкой сверить в src/api/client.ts:
+Запросы UC-4 описаны в src/api/client.ts.
 
 - GET /ai-share с coverage, release, measure, group_by. Для author и mr нужны
   actor_type и label, для mr также author, для author — role. Для project
@@ -64,7 +64,11 @@ OpenAPI в main пока пуст. Перед приёмкой сверить в
 
 ### Что согласовать с У3
 
-При VITE_USE_API=true запросы уходят в /api/v1/effectiveness.
+В режиме VITE_USE_API=true раздел UC-3 продолжает использовать демо.
+Ветка У3 на ff0dcbc несовместима с предварительным форматом ниже.
+В частности, API принимает веса объектом E1–E8 и возвращает доли от 0 до 1.
+Перед включением VITE_USE_EFFECTIVENESS_API=true нужен адаптер для
+/api/v1/effectiveness и проверка фильтров, сравнения и экспорта.
 Предварительные типы находятся в src/api/effectiveness.ts.
 
 - POST /score принимает filters и массив weights в порядке E1–E8.

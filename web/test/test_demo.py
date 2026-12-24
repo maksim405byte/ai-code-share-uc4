@@ -47,9 +47,6 @@ class DemoTest(unittest.TestCase):
         trend = build_trend(self.source.mrs, self.source.releases, context=self.source.context)
         self.assertEqual(read("trend"), trend["points"])
         fields = ("metric_version", "contract_version", "dataset_sha256")
-        # TODO(У4, согласовать с У1/matvey08): демо-метаданные web/public/demo/meta.json
-        # сняты с контрактом 1.0.0, а ETL отдаёт 1.1.0. Файл — артефакт У4, поэтому здесь
-        # он не перезаписывается: нужно обновить demo/meta.json до contract_version 1.1.0.
         self.assertEqual(read("meta"), {k: trend["meta"][k] for k in fields})
         self.assertCountEqual(read("rows"), self.rows)
 

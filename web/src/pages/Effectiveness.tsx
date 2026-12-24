@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Header } from '../components/Header'
-import { demo, names, type Actor } from '../api/client'
+import { effectivenessDemo as demo } from '../api/effectiveness'
+import { names, type Actor } from '../api/client'
 import {
   metrics,
   dimensions,
