@@ -1,14 +1,11 @@
 import json
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from api.dependencies import get_effectiveness_snapshot
 from api.schemas.effectiveness import (
-    AgentComparison,
     EffectivenessReport,
     ScoreRequest,
-    ScoreResult,
 )
 from api.services import effectiveness_service as svc
 from core.effectiveness_repository import EffectivenessSnapshot
@@ -21,6 +18,18 @@ _GROUP_BYS = {"author", "actor_type", "role", "project"}
 def _validate_group_by(group_by: str | None) -> None:
     if group_by is not None and group_by not in _GROUP_BYS:
         raise HTTPException(400, f"group_by must be one of {sorted(_GROUP_BYS)}")
+
+
+def _parse_weights(raw: str | None) -> dict[str, float]:
+    if raw is None:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HTTPException(400, f"weights is not valid JSON: {e}")
+    if not isinstance(data, dict):
+        raise HTTPException(400, "weights must be a JSON object")
+    return data
 
 
 @router.get("/effectiveness", response_model=EffectivenessReport)
@@ -57,7 +66,7 @@ def actor_profile(
     roles: list[str | None] | None = Query(None),
     snapshot: EffectivenessSnapshot = Depends(get_effectiveness_snapshot),
 ):
-    w = json.loads(weights) if weights else {}
+    w = _parse_weights(weights)
     try:
         return svc.get_actor_profile(
             snapshot, agent_id=agent_id, weights=w,
@@ -80,6 +89,12 @@ def score(
             thresholds=body.thresholds,
             name=body.name,
             group_by=body.group_by,
+            created_from=body.created_from,
+            created_to=body.created_to,
+            project_ids=body.project_ids,
+            author_ids=body.author_ids,
+            actor_types=body.actor_types,
+            roles=body.roles,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))

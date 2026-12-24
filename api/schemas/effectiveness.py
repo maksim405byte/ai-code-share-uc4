@@ -73,21 +73,14 @@ class AgentComparison(BaseModel):
     peers: list[AgentScore]
 
 
-# --- запросы ---
-
-
 class ScoreRequest(BaseModel):
     weights: dict[MetricName, float]
     thresholds: dict[MetricName, dict[str, float]] = Field(default_factory=dict)
     name: str | None = None
     group_by: GroupBy = "actor_type"
-
-
-class EffectivenessQuery(BaseModel):
     created_from: str | None = None
     created_to: str | None = None
     project_ids: list[int] | None = None
     author_ids: list[int | None] | None = None
     actor_types: list[Literal["ai_agent", "human", "unknown"]] | None = None
     roles: list[str | None] | None = None
-    group_by: GroupBy | None = None

@@ -20,11 +20,22 @@ from core.scoring import (
     resolve_role_profile,
 )
 
+DEFAULT_WEIGHTS: dict[str, float] = {
+    "E1": 20, "E2": 15, "E3": 10, "E4": 15,
+    "E5": 15, "E6": 8, "E7": 12, "E8": 5,
+}
+
 
 def get_snapshot(db_path: str | None = None) -> EffectivenessSnapshot:
     from api.config import settings
     path = db_path or str(settings.db_path)
     return SQLiteEffectivenessRepository(path).read_snapshot()
+
+
+def _dt(value: str | None) -> datetime | None:
+    if value is None:
+        return None
+    return datetime.fromisoformat(value)
 
 
 def _scope(
@@ -36,11 +47,6 @@ def _scope(
     actor_types: list[str] | None = None,
     roles: list[str | None] | None = None,
 ) -> EffectivenessScope:
-    def _dt(value: str | None) -> datetime | None:
-        if value is None:
-            return None
-        return datetime.fromisoformat(value)
-
     return EffectivenessScope(
         created_from=_dt(created_from),
         created_to=_dt(created_to),
@@ -77,10 +83,11 @@ def get_effectiveness(
 
 
 def _profile_from_request(
-    weights: dict[str, float],
+    weights: dict[str, float] | None,
     thresholds: dict[str, dict[str, float]] | None = None,
     name: str | None = None,
 ) -> ScoringProfile:
+    w = weights if weights else DEFAULT_WEIGHTS
     threshold_map = {
         k: MetricThreshold(
             min_denominator=int(v.get("min_denominator", 1)),
@@ -88,13 +95,13 @@ def _profile_from_request(
         )
         for k, v in (thresholds or {}).items()
     }
-    return ScoringProfile(weights=weights, thresholds=threshold_map, name=name)
+    return ScoringProfile(weights=w, thresholds=threshold_map, name=name)
 
 
 def post_score(
     snapshot: EffectivenessSnapshot,
     *,
-    weights: dict[str, float],
+    weights: dict[str, float] | None = None,
     thresholds: dict[str, dict[str, float]] | None = None,
     name: str | None = None,
     group_by: str = "actor_type",
@@ -112,7 +119,6 @@ def post_score(
         project_ids=project_ids, author_ids=author_ids,
         actor_types=actor_types, roles=roles,
     )
-    # Считаем score для totals и для каждой группы
     totals_score = compute_score(report["totals"], profile=profile)
     groups = []
     for g in report["groups"]:
@@ -136,35 +142,36 @@ def get_actor_profile(
     actor_types: list[str] | None = None,
     roles: list[str | None] | None = None,
 ) -> dict[str, Any]:
-    if not weights:
-        weights = {
-            "E1": 20, "E2": 15, "E3": 10, "E4": 15,
-            "E5": 15, "E6": 8, "E7": 12, "E8": 5,
-        }
     profile = _profile_from_request(weights, thresholds, name)
-    scope = _scope(
-        created_from=created_from,
-        created_to=created_to,
-        project_ids=project_ids,
-        author_ids=(agent_id,),
-        actor_types=actor_types,
-        roles=roles,
+
+    # Скоуп для профиля агента — с author_ids=(agent_id,)
+    agent_scope = _scope(
+        created_from=created_from, created_to=created_to,
+        project_ids=project_ids, author_ids=(agent_id,),
+        actor_types=actor_types, roles=roles,
     )
     report = compute_effectiveness(
         snapshot.mrs,
         discussions=snapshot.discussions,
         pipelines=snapshot.pipelines,
-        scope=scope,
+        scope=agent_scope,
         group_by="author",
     )
     agent_score = compute_score(report["totals"], profile=profile)
+
+    # Скоуп для сравнения — БЕЗ author_ids, чтобы когорты людей/агентов не были пустыми
+    compare_scope = _scope(
+        created_from=created_from, created_to=created_to,
+        project_ids=project_ids, author_ids=None,
+        actor_types=actor_types, roles=roles,
+    )
     comparison = compare_agent_effectiveness(
         snapshot.mrs,
         agent_id=agent_id,
         profile=profile,
         discussions=snapshot.discussions,
         pipelines=snapshot.pipelines,
-        scope=scope,
+        scope=compare_scope,
     )
     return {
         "agent": {**agent_score, "agent_id": agent_id},
@@ -184,25 +191,22 @@ def get_explain(
     actor_types: list[str] | None = None,
     roles: list[str | None] | None = None,
 ) -> dict[str, Any]:
-    """Детализация: строки MR/тредов/pipeline, вошедшие в срез.
-
-    У2 не добавил explain_effectiveness — собираем строки из snapshot
-    с фильтрацией по scope. Это не дублирование формул: формулы — в core,
-    здесь только выборка записей для отображения.
-    """
     scope = _scope(
         created_from=created_from, created_to=created_to,
         project_ids=project_ids, author_ids=author_ids,
         actor_types=actor_types, roles=roles,
     )
-    mr_index = {(mr.project_id, mr.iid): mr for mr in snapshot.mrs}
+    selected = [mr for mr in snapshot.mrs if _matches(mr, scope)]
+    selected_keys = {(mr.project_id, mr.iid) for mr in selected}
+    if actor_type is not None:
+        selected = [mr for mr in selected if (mr.actor_type or "unknown") == actor_type]
+        selected_keys = {(mr.project_id, mr.iid) for mr in selected}
+
+    # MR-строки
     rows = []
-    for mr in snapshot.mrs:
-        if not _matches(mr, scope):
-            continue
-        if actor_type is not None and mr.actor_type != actor_type:
-            continue
+    for mr in selected:
         rows.append({
+            "kind": "mr",
             "project_id": mr.project_id,
             "iid": mr.iid,
             "state": mr.state,
@@ -212,7 +216,49 @@ def get_explain(
             "role": mr.role,
             "release_tag": mr.release_tag,
         })
-    return {"rows": rows}
+
+    # Треды (для E4–E5)
+    threads = []
+    for t in snapshot.discussions:
+        if t.mr_key not in selected_keys:
+            continue
+        notes = [
+            {
+                "system": n.system,
+                "resolvable": n.resolvable,
+                "resolved": n.resolved,
+                "resolved_by": n.resolved_by,
+            }
+            for n in t.notes
+        ]
+        threads.append({
+            "kind": "thread",
+            "project_id": t.mr_key[0],
+            "iid": t.mr_key[1],
+            "discussion_id": t.discussion_id,
+            "individual_note": getattr(t, "individual_note", False),
+            "notes": notes,
+        })
+
+    # Pipeline (для E6–E8)
+    pipelines = []
+    for p in snapshot.pipelines:
+        if p.mr_key not in selected_keys:
+            continue
+        pipelines.append({
+            "kind": "pipeline",
+            "project_id": p.mr_key[0],
+            "iid": p.mr_key[1],
+            "lint": p.lint,
+            "tests": p.tests,
+            "sast": p.sast,
+        })
+
+    return {
+        "rows": rows,
+        "threads": threads,
+        "pipelines": pipelines,
+    }
 
 
 def _matches(mr: EffectivenessMR, scope: EffectivenessScope) -> bool:
