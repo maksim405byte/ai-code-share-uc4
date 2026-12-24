@@ -10,7 +10,7 @@ npm run dev
 Открыть http://localhost:5173. Проверки — `npm test` и `npm run build`.
 
 По умолчанию используются файлы из `public/demo`. Это снимки результатов
-`compute_share` и `build_trend` на данных У1, сверенные с main (`0413170`).
+`compute_share` и `build_trend` на данных У1, сверенные с main (`e5bfdbb`).
 Для подписей и детализации использованы представления v_mr_lines и
 v_file_changes. Доли уже выражены в процентах. Клик по карточке, сегменту
 или строке открывает файлы. График всегда показывает M1 для merged.
@@ -26,11 +26,11 @@ v_file_changes. Доли уже выражены в процентах. Клик
 
 ## Подключение У3
 
-`VITE_USE_API=true npm run dev` переключает клиент на /api/v1.
+`VITE_USE_API=true npm run dev` переключает раздел UC-4 на /api/v1.
 Vite проксирует /api на 127.0.0.1:8000. Другой префикс задаётся в VITE_API_BASE.
 Экспорт CSV, XLSX и JSON доступен только в режиме API.
 
-OpenAPI в main пока пуст. Перед приёмкой сверить в src/api/client.ts:
+Запросы UC-4 описаны в src/api/client.ts.
 
 - GET /ai-share с coverage, release, measure, group_by. Для author и mr нужны
   actor_type и label, для mr также author, для author — role. Для project
@@ -41,6 +41,37 @@ OpenAPI в main пока пуст. Перед приёмкой сверить в
   и group_key в JSON. В rows нужны iid и файлы с churn_lines и added_lines.
 - GET /export/ai-share принимает те же фильтры и format. Сверить выгрузки
   с экраном по v1.1.0 и unreleased после подключения сервера.
-- TODO(У4, согласовать с У1/matvey08): demo/meta.json всё ещё с contract_version
-  1.0.0, из-за чего падает web/test/test_demo.py::DemoTest::test_trend_and_sources;
-  обновить демо-метаданные до 1.1.0.
+
+## Эффективность (UC-3)
+
+UC-3 всегда использует FastAPI, включая запуск с VITE_USE_EFFECTIVENESS_API=true.
+Мок удалён. Из корня репозитория в терминале с Python 3.11+:
+
+```sh
+python -m pip install -r requirements.txt
+python -m etl.load
+python -m uvicorn api.main:app --port 8000
+```
+
+Во втором терминале из web после npm ci:
+
+```sh
+VITE_USE_API=true npm run dev
+```
+
+Откройте /#effectiveness. API_TARGET меняет адрес прокси Vite.
+Для статического хостинга настройте прокси /api на сервере.
+
+Фильтры и веса применяются кнопкой «Применить». Базовый профиль У5
+из docs/u5-uc3-validation.md предварительный. Минимум 5 MR, 5 учитываемых
+тредов и 5 запусков каждой проверки с положительным весом.
+Оценку и вклады возвращает POST /effectiveness/score. Экран дополнительно
+скрывает балл при нехватке MR или тредов даже при нулевых весах этих метрик.
+В этом случае экспорт API может показать балл, поскольку ядро проверяет
+пороги только для метрик с положительным весом.
+
+Нажмите имя автора для сравнения. Отдельный запрос /score исключает
+его ID, сохраняет роль, проект, период, веса и пороги. Подписи авторов
+и групп берутся из UC-4, проекты различаются по ID. Нажмите процент
+для детализации /explain. Экспорт JSON, CSV и XLSX использует текущую
+группировку графика и применённые параметры.
