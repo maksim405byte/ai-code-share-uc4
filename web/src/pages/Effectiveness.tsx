@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Header } from '../components/Header'
-import { effectivenessDemo as demo } from '../api/effectiveness'
+
 import { names, type Actor } from '../api/client'
 import {
   metrics,
   dimensions,
   defaults,
-  request,
+  loadReport,
+  compare,
+  downloadReport,
+  limits,
   type Dimension,
   type Filters,
   type GroupBy,
@@ -21,7 +24,7 @@ const title = (key: string) =>
   Object.hasOwn(names, key) ? names[key as Actor] : key
 const score = (x: number | null) =>
   x === null ? 'н/д' : x.toLocaleString('ru', { maximumFractionDigits: 2 })
-const initial = { filters: {} as Filters, weights: defaults }
+const initial = { filters: {} as Filters, weights: defaults, limits }
 const groups = {
   type: 'Типы',
   actor: 'Авторы',
@@ -32,6 +35,7 @@ export default function Effectiveness() {
   const [params, apply] = useState(initial)
   const [draft, edit] = useState<Filters>({})
   const [weights, setWeights] = useState(defaults)
+  const [minimum, changeLimits] = useState(limits)
   const [profiles, save] = useState<Record<string, number[]>>({})
   const [role, setRole] = useState('')
   const [data, setData] = useState<Result>()
@@ -52,7 +56,7 @@ export default function Effectiveness() {
     fail('')
     setData(undefined)
     warn('')
-    request<Result>('/score', c.signal, params)
+    loadReport(params, c.signal)
       .then((r) => {
         if (!c.signal.aborted) {
           setData(r)
@@ -67,8 +71,26 @@ export default function Effectiveness() {
   const actors = data?.groups.actor ?? []
   const current = actors.find((a) => a.label === focus)
   const profile = current ?? (actors.length === 1 ? actors[0] : undefined)
+  const [comparison, setComparison] = useState<Summary[]>([])
+  const [comparisonError, comparisonFail] = useState('')
+  useEffect(() => {
+    setComparison([])
+    comparisonFail('')
+    if (!profile || !data) return
+    const c = new AbortController()
+    compare(params, data.directory, profile.label, c.signal)
+      .then((result) => {
+        if (!c.signal.aborted) setComparison(result)
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) comparisonFail(e.message)
+      })
+    return () => c.abort()
+  }, [params, data, profile])
   const invalid =
-    weights.some((w) => !Number.isFinite(w) || w < 0) || !weights.some(Boolean)
+    minimum.some((n) => !Number.isSafeInteger(n) || n < 1) ||
+    weights.some((w) => !Number.isFinite(w) || w < 0) ||
+    !weights.some(Boolean)
   const dates = draft.from && draft.to && draft.from >= draft.to
   function detail(row: Summary, key: GroupBy, index: number) {
     inspect({
@@ -95,19 +117,14 @@ export default function Effectiveness() {
           ? -1
           : (x - y) * (sort.desc ? -1 : 1)
   })
-  async function download() {
+  async function download(format: string) {
+    if (!data) return
+    warn('')
     try {
-      const result = await request('/export', new AbortController().signal, {
-        ...params,
-        format: 'json',
-      })
+      const blob = await downloadReport(params, data.directory, group, format)
       const link = document.createElement('a')
-      link.href = URL.createObjectURL(
-        new Blob([JSON.stringify(result, null, 2)], {
-          type: 'application/json',
-        }),
-      )
-      link.download = 'effectiveness.json'
+      link.href = URL.createObjectURL(blob)
+      link.download = 'effectiveness.' + format
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     } catch (e) {
@@ -117,15 +134,21 @@ export default function Effectiveness() {
   return (
     <main className="eff">
       <Header active="effectiveness">
-        <button disabled={!data} onClick={download}>
-          Скачать JSON
-        </button>
+        {['json', 'csv', 'xlsx'].map((format) => (
+          <button
+            key={format}
+            disabled={!data?.total}
+            onClick={() => download(format)}
+          >
+            Скачать {format.toUpperCase()}
+          </button>
+        ))}
       </Header>
       <div className="heading">
         <h1>Эффективность</h1>
         <span>
           {data && data.total + ' MR · '}
-          {demo ? 'Демо · методика на согласовании' : 'UC-3'}
+          UC-3 · FastAPI
         </span>
       </div>
       {exportError && <p role="alert">{exportError}</p>}
@@ -133,7 +156,7 @@ export default function Effectiveness() {
         onSubmit={(e) => {
           e.preventDefault()
           select('')
-          apply({ filters: draft, weights })
+          apply({ filters: draft, weights, limits: minimum })
         }}
       >
         <div className="criteria">
@@ -177,6 +200,7 @@ export default function Effectiveness() {
               type="button"
               onClick={() => {
                 edit({})
+                changeLimits(limits)
                 setWeights(defaults)
                 setRole('')
                 select('')
@@ -188,7 +212,29 @@ export default function Effectiveness() {
           </div>
         </div>
         <details>
-          <summary>Веса оценки · E1–E8</summary>
+          <summary>Веса оценки и пороги · E1–E8</summary>
+          <div className="weights">
+            {['Минимум MR', 'Минимум тредов', 'Запусков каждой проверки'].map(
+              (name, i) => (
+                <label key={name}>
+                  {name}
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={Number.isNaN(minimum[i]) ? '' : minimum[i]}
+                    onChange={(e) =>
+                      changeLimits(
+                        minimum.map((n, j) =>
+                          i === j ? e.target.valueAsNumber : n,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              ),
+            )}
+          </div>
           <p>
             Один набор весов для всех авторов. Для E3 и E4 меньше — лучше.
             Нулевой вес исключает метрику. Профили хранятся до ухода со
@@ -253,12 +299,12 @@ export default function Effectiveness() {
         </details>
         {invalid && (
           <p role="alert">
-            Укажите неотрицательные веса. Хотя бы один вес должен быть больше
-            нуля.
+            Пороги должны быть целыми и положительными. Укажите неотрицательные
+            веса. Хотя бы один вес должен быть больше нуля.
           </p>
         )}
         {dates && <p role="alert">Конец периода должен быть позже начала.</p>}
-        {JSON.stringify({ filters: draft, weights }) !==
+        {JSON.stringify({ filters: draft, weights, limits: minimum }) !==
           JSON.stringify(params) && (
           <small>
             Изменения не применены. Отчёт и экспорт сохраняют предыдущие
@@ -413,7 +459,18 @@ export default function Effectiveness() {
                           </button>
                         </td>
                       ))}
-                      <td>{score(a.score)}</td>
+                      <td>
+                        {a.score === null ? (
+                          <button
+                            title={a.reasons.join('; ')}
+                            onClick={() => select(a.label)}
+                          >
+                            н/д
+                          </button>
+                        ) : (
+                          score(a.score)
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -435,16 +492,29 @@ export default function Effectiveness() {
                 <h2>
                   {profile.label} · {profile.role}
                 </h2>
-                <strong>Балл {score(profile.score)} / 100</strong>
+                <strong>
+                  {profile.score === null
+                    ? 'Балл не присвоен'
+                    : 'Балл ' + score(profile.score) + ' / 100'}
+                </strong>
               </div>
               <p>
+                {profile.reasons.length > 0 && (
+                  <strong>
+                    Недостаточно данных · {profile.reasons.join(' · ')}
+                    <br />
+                  </strong>
+                )}
                 {title(profile.type!)} · {profile.count} MR · Влито{' '}
                 {profile.metrics[0].n} · Открыто {profile.opened} · Закрыто{' '}
                 {profile.metrics[2].n} · В релизе {profile.metrics[1].n}
               </p>
               <aside>
-                Группы для сравнения сохраняют роль, проект, группу и период.
-                Фильтры автора и типа к ним не применяются.
+                Выбранный автор исключён из групп сравнения. Сохранены роль,
+                проект, группа и период. Фильтры автора и типа к ним не
+                применяются.
+                {comparisonError ||
+                  (!comparison.length && ' Нет данных для сравнения.')}
               </aside>
               <div className="scroll">
                 <table>
@@ -452,14 +522,27 @@ export default function Effectiveness() {
                     <tr>
                       <th>Метрика</th>
                       <th>Автор</th>
-                      {data.comparison.map((t) => (
-                        <th key={t.label}>{title(t.label)}</th>
+                      {comparison.map((t) => (
+                        <th key={t.label}>
+                          {title(t.label)} · {t.count} MR
+                        </th>
                       ))}
                       <th>Вес</th>
                       <th>Вклад</th>
                     </tr>
                   </thead>
                   <tbody>
+                    <tr>
+                      <td>Балл</td>
+                      <td>{score(profile.score)}</td>
+                      {comparison.map((t) => (
+                        <td key={t.label}>
+                          {score(t.score)}
+                          <small>{t.reasons.join(' · ')}</small>
+                        </td>
+                      ))}
+                      <td colSpan={2} />
+                    </tr>
                     {profile.metrics.map((m, i) => (
                       <tr key={i}>
                         <td>
@@ -470,7 +553,7 @@ export default function Effectiveness() {
                         <td>
                           {pct(m.value)} · {m.n}/{m.d}
                         </td>
-                        {data.comparison.map((t) => (
+                        {comparison.map((t) => (
                           <td key={t.label}>{pct(t.metrics[i].value)}</td>
                         ))}
                         <td>{params.weights[i]}</td>
@@ -495,13 +578,18 @@ export default function Effectiveness() {
           )}
           <footer>
             Отбор по дате создания MR в UTC. Статусы на момент выгрузки.
-            Сложность задач не учитывается.{' '}
-            {demo &&
-              'Балл предварительный. Пороги достаточности не утверждены.'}
+            Сложность задач не учитывается. Базовые веса и пороги
+            предварительные, по методике У5.
           </footer>
         </>
       )}
-      {trace && <Sources {...trace} close={() => inspect(undefined)} />}
+      {trace && data && (
+        <Sources
+          directory={data.directory}
+          {...trace}
+          close={() => inspect(undefined)}
+        />
+      )}
     </main>
   )
 }

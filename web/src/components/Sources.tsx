@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   metrics,
-  request,
+  explain,
+  type Directory,
   type Source,
   type Filters,
 } from '../api/effectiveness'
@@ -15,11 +16,13 @@ const status: Record<string, string> = {
   opened: 'Открыто',
 }
 export function Sources({
+  directory,
   filters,
   index,
   label,
   close,
 }: {
+  directory: Directory
   filters: Filters
   index: number
   label: string
@@ -31,16 +34,13 @@ export function Sources({
   useEffect(() => {
     ref.current?.showModal()
     const c = new AbortController()
-    request<Source[]>(
-      '/explain?' + new URLSearchParams({ ...filters, metric: String(index) }),
-      c.signal,
-    )
+    explain(filters, directory, index, c.signal)
       .then(set)
       .catch((e) => {
         if (!c.signal.aborted) fail(e.message)
       })
     return () => c.abort()
-  }, [filters, index])
+  }, [directory, filters, index])
   return (
     <dialog ref={ref} onClose={close} aria-label={metrics[index]}>
       <div className="heading">
