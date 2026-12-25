@@ -32,6 +32,33 @@ def _parse_weights(raw: str | None) -> dict[str, float]:
     return data
 
 
+def _parse_thresholds(raw: str | None) -> dict[str, dict[str, float]]:
+    if raw is None:
+        return {}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise HTTPException(400, f"thresholds is not valid JSON: {e}")
+    if not isinstance(data, dict):
+        raise HTTPException(400, "thresholds must be a JSON object")
+    return data
+
+def _ensure_agent_exists(snapshot: EffectivenessSnapshot, agent_id: int) -> None:
+    """Проверить, что агент существует и является AI-агентом.
+
+    404 — агент не найден (нет ни одного MR с таким author_id).
+    422 — агент найден, но его тип не ai_agent.
+    """
+    agent_mrs = [mr for mr in snapshot.mrs if mr.author_id == agent_id]
+    if not agent_mrs:
+        raise HTTPException(404, f"agent {agent_id} not found")
+    if all(mr.actor_category != "ai_agent" for mr in agent_mrs):
+        raise HTTPException(
+            422,
+            f"agent {agent_id} is not an ai_agent (type={agent_mrs[0].actor_category})",
+        )
+
+
 @router.get("/effectiveness", response_model=EffectivenessReport)
 def effectiveness(
     group_by: str | None = Query(None),
@@ -59,23 +86,24 @@ def effectiveness(
 def actor_profile(
     agent_id: int,
     weights: str | None = Query(None, description="JSON weights, например {\"E1\":20,...}"),
+    thresholds: str | None = Query(None, description="JSON thresholds, например {\"E1\":{\"min_denominator\":5}}"),
     created_from: str | None = None,
     created_to: str | None = None,
     project_ids: list[int] | None = Query(None),
-    actor_types: list[str] | None = Query(None),
     roles: list[str | None] | None = Query(None),
     snapshot: EffectivenessSnapshot = Depends(get_effectiveness_snapshot),
 ):
+    _ensure_agent_exists(snapshot, agent_id)
     w = _parse_weights(weights)
+    t = _parse_thresholds(thresholds)
     try:
         return svc.get_actor_profile(
-            snapshot, agent_id=agent_id, weights=w,
+            snapshot, agent_id=agent_id, weights=w, thresholds=t,
             created_from=created_from, created_to=created_to,
-            project_ids=project_ids, actor_types=actor_types, roles=roles,
+            project_ids=project_ids, roles=roles,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
-
 
 @router.post("/effectiveness/score", response_model=dict)
 def score(
