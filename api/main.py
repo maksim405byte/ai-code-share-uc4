@@ -85,20 +85,32 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     )
 
 
+def _jsonable(value):
+    """Рекурсивно привести значение к JSON-сериализуемому виду."""
+    if isinstance(value, bytes):
+        try:
+            return value.decode("utf-8")
+        except UnicodeDecodeError:
+            return value.decode("utf-8", errors="replace")
+    if isinstance(value, Exception):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
+    return value
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     errors = []
     for err in exc.errors():
-        # ctx может содержать ValueError — не сериализуется в JSON
-        ctx = err.get("ctx")
-        if ctx is not None:
-            ctx = {k: (str(v) if isinstance(v, Exception) else v) for k, v in ctx.items()}
         errors.append({
             "loc": list(err.get("loc", [])),
             "msg": err.get("msg", ""),
             "type": err.get("type", ""),
-            "ctx": ctx,
-            "input": err.get("input"),
+            "ctx": _jsonable(err.get("ctx")),
+            "input": _jsonable(err.get("input")),
         })
     return _error(
         status_code=422,
