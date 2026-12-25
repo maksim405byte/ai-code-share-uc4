@@ -174,12 +174,15 @@ export function payload(p: Params, d: Directory, key: GroupBy) {
 export function summary(s: Score, label: string, p: Params): Summary {
   const ms = codes.map((k) => s.metrics[k])
   const reasons: string[] = []
-  if (s.mr_count < p.limits[0])
+  if (p.weights.slice(0, 3).some((w) => w > 0) && s.mr_count < p.limits[0])
     reasons.push('MR: ' + s.mr_count + ' из ' + p.limits[0])
-  if (ms[3].denominator < p.limits[1])
+  if (
+    (p.weights[3] > 0 || p.weights[4] > 0) &&
+    ms[3].denominator < p.limits[1]
+  )
     reasons.push('Треды: ' + ms[3].denominator + ' из ' + p.limits[1])
   ms.forEach((m, i) => {
-    if (i >= 4 && m.reasons.length)
+    if (i >= 4 && p.weights[i] > 0 && m.reasons.length)
       reasons.push(
         metrics[i] +
           ': ' +
