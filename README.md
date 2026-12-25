@@ -56,6 +56,18 @@ npm run dev
 | Доля AI-кода (UC-4, по умолчанию демо-данные) | http://localhost:5173 |
 | Описание API | http://localhost:8000/docs |
 
+Чтобы отчёт UC-4 брал реальные данные из API, а не демо-файлы, запускайте интерфейс так (API должен работать):
+
+```
+VITE_USE_API=true npm run dev
+```
+
+В Windows PowerShell:
+
+```
+$env:VITE_USE_API="true"; npm.cmd run dev
+```
+
 ## Загрузка данных
 
 `python -m etl.load` читает `data/raw/dataset_case_effectiveness_2.json`, создаёт `data/ai_share.db` и отчёт о качестве `data/dq_report.json`. Параметры: `--source`, `--db`, `--report`, `--reload` (полная перезагрузка).
@@ -111,7 +123,16 @@ python -m etl.classify log
 | Интерфейс и эталон | 15 | 10 | 5 | 20 | 20 | 10 | 15 | 5 |
 | API по умолчанию | 20 | 15 | 10 | 15 | 15 | 8 | 12 | 5 |
 
-Интерфейс по умолчанию требует не менее 5 MR, 5 тредов и 5 выполненных проверок; API без параметра `thresholds` — не менее одного наблюдения. Веса и пороги выбраны командой, ТЗ их не задаёт. Обоснование: [docs/score-weight-rationale.md](docs/score-weight-rationale.md).
+Минимальное число наблюдений по умолчанию:
+
+| Где | E1–E3 (MR) | E4 (треды) | E5 (разрешённые треды) | E6–E8 (проверки) |
+|---|---|---|---|---|
+| Интерфейс | 5 | 5 | 1 | 5 |
+| API без `thresholds` | 1 | 1 | 1 | 1 |
+
+Интерфейс дополнительно скрывает балл при нехватке MR или тредов, даже если веса этих метрик равны нулю; API и экспорт в таком случае могут вернуть балл.
+
+Веса и пороги — предварительные: ТЗ их не задаёт, куратор их не утверждал, в контракт данных они пока не внесены. Обоснование весов: [docs/score-weight-rationale.md](docs/score-weight-rationale.md).
 
 ## Тесты и CI
 
@@ -125,7 +146,10 @@ npm run build
 - `tests/support/effectiveness_reference.py` — независимый эталон, не использует `etl/` и `core/`.
 - `tests/golden/effectiveness_expected_v1.json` — контрольные числа. Пересборка: `python tests/golden/build_effectiveness_expected.py`, только после согласованного изменения методики.
 - `tests/integration/test_u5_golden_core.py` — сверка ядра с 208 значениями эталона.
+- `tests/integration/test_u2_effectiveness_trace.py` — те же значения через ETL, SQLite и repository.
 - `tests/integration/test_u5_etl_api_export.py` — путь ETL → ядро → API → экспорт.
+
+Один тест помечен `xfail`: фильтр по родительской группе в UC-4 не включает вложенные проекты.
 
 GitHub Actions на каждый Pull Request в `main` запускает линтер, тесты Python, тесты и сборку интерфейса.
 
@@ -141,6 +165,7 @@ GitHub Actions на каждый Pull Request в `main` запускает ли�
 - Система работает с выгрузкой JSON, а не с живым GitLab.
 - Сложность задач не учитывается, поэтому оценка не доказывает, что одна группа работает лучше другой.
 - Веса и пороги по умолчанию в API и интерфейсе различаются.
+- Открытые ошибки перечислены в [протоколе приёмки](docs/acceptance-protocol.md).
 
 ## Документация
 
