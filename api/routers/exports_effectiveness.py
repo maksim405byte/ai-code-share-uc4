@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response, StreamingResponse
 
 from api.dependencies import get_effectiveness_snapshot
+from api.schemas.effectiveness import ScoreRequest
 from api.services import effectiveness_service as svc
 from core.effectiveness_repository import EffectivenessSnapshot
 
@@ -14,33 +15,31 @@ router = APIRouter(tags=["export"])
 
 @router.post("/effectiveness/export")
 def export_effectiveness(
-    body: dict,
+    body: ScoreRequest,
     format: str = Query("csv"),
     snapshot: EffectivenessSnapshot = Depends(get_effectiveness_snapshot),
 ):
     if format not in ("csv", "xlsx", "json"):
         raise HTTPException(400, "format must be csv, xlsx or json")
 
-    weights = body.get("weights") or None
-    group_by = body.get("group_by", "actor_type")
     try:
         data = svc.post_score(
             snapshot,
-            weights=weights,
-            thresholds=body.get("thresholds"),
-            name=body.get("name"),
-            group_by=group_by,
-            created_from=body.get("created_from"),
-            created_to=body.get("created_to"),
-            project_ids=body.get("project_ids"),
-            author_ids=body.get("author_ids"),
-            actor_types=body.get("actor_types"),
-            roles=body.get("roles"),
+            weights=body.weights,
+            thresholds=body.thresholds,
+            name=body.name,
+            group_by=body.group_by,
+            created_from=body.created_from,
+            created_to=body.created_to,
+            project_ids=body.project_ids,
+            author_ids=body.author_ids,
+            actor_types=body.actor_types,
+            roles=body.roles,
         )
     except (ValueError, TypeError, KeyError) as e:
         raise HTTPException(400, str(e))
 
-    fname = f"effectiveness_{group_by}"
+    fname = f"effectiveness_{body.group_by}"
 
     if format == "json":
         return Response(

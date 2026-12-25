@@ -114,7 +114,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ai-share/trend:
     get:
       tags:
@@ -192,7 +192,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/export/ai-share:
     get:
       tags:
@@ -239,7 +239,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness:
     get:
       tags:
@@ -338,7 +338,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness/actors/{agent_id}:
     get:
       tags:
@@ -432,7 +432,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness/score:
     post:
       tags:
@@ -463,7 +463,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness/explain:
     get:
       tags:
@@ -570,7 +570,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness/export:
     post:
       tags:
@@ -604,7 +604,7 @@ paths:
                 type: string
             application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ScoreResponse'
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema:
                 type: string
@@ -620,7 +620,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/actors:
     get:
       tags:
@@ -1488,17 +1488,20 @@ components:
           title: Iid
         lint:
           anyOf:
-          - type: object
+          - type: string
+            enum: [success, failed, missing, not_configured]
           - type: 'null'
           title: Lint
         tests:
           anyOf:
-          - type: object
+          - type: string
+            enum: [success, failed, missing, not_configured]
           - type: 'null'
           title: Tests
         sast:
           anyOf:
-          - type: object
+          - type: string
+            enum: [success, failed, missing, not_configured]
           - type: 'null'
           title: Sast
       type: object

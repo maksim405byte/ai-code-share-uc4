@@ -15,7 +15,7 @@ from api.routers import (
     metadata,
 )
 
-app = FastAPI(title="AI Code Share API (UC-4 + FR-4)", version="1.0.0")
+app = FastAPI(title="AI Code Share API (UC-4 + FR-4)", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -26,30 +26,85 @@ app.add_middleware(
 )
 
 
-def _error(status_code: int, code: str, message: str, details=None) -> JSONResponse:
+def _error(status_code: int, code: str, message: str, details=None, headers=None) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"code": code, "message": message, "details": details},
+        headers=headers,
     )
+
+
+def _allow_header_for(request: Request) -> str | None:
+    """Compute Allow header for a 405 based on routes matching the path."""
+    path = request.url.path
+    methods: set[str] = set()
+    for route in app.routes:
+        route_path = getattr(route, "path", None)
+        if route_path is None:
+            continue
+        # match exact or with path params
+        if route_path == path or _path_matches(route_path, path):
+            for m in getattr(route, "methods", None) or ():
+                if m != "HEAD":
+                    methods.add(m)
+    if not methods:
+        return None
+    methods.add("OPTIONS")
+    return ", ".join(sorted(methods))
+
+
+def _path_matches(route_path: str, actual: str) -> bool:
+    """Грубое сопоставление шаблона /a/{id}/b с /a/123/b."""
+    rp = route_path.strip("/").split("/")
+    ap = actual.strip("/").split("/")
+    if len(rp) != len(ap):
+        return False
+    for r, a in zip(rp, ap):
+        if r.startswith("{") and r.endswith("}"):
+            continue
+        if r != a:
+            return False
+    return True
 
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    headers = dict(getattr(exc, "headers", None) or {})
+    if exc.status_code == 405:
+        # Starlette не всегда кладёт Allow в exc.headers — считаем сами.
+        if not any(k.lower() == "allow" for k in headers):
+            allow = _allow_header_for(request)
+            if allow:
+                headers["Allow"] = allow
     return _error(
         status_code=exc.status_code,
         code=f"HTTP_{exc.status_code}",
         message=str(exc.detail),
         details=None,
+        headers=headers or None,
     )
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = []
+    for err in exc.errors():
+        # ctx может содержать ValueError — не сериализуется в JSON
+        ctx = err.get("ctx")
+        if ctx is not None:
+            ctx = {k: (str(v) if isinstance(v, Exception) else v) for k, v in ctx.items()}
+        errors.append({
+            "loc": list(err.get("loc", [])),
+            "msg": err.get("msg", ""),
+            "type": err.get("type", ""),
+            "ctx": ctx,
+            "input": err.get("input"),
+        })
     return _error(
         status_code=422,
         code="VALIDATION_ERROR",
         message="Request validation failed",
-        details={"errors": exc.errors()},
+        details={"errors": errors},
     )
 
 

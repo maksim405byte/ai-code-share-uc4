@@ -1,3 +1,5 @@
+import math
+
 from datetime import datetime
 from typing import Any
 
@@ -91,18 +93,23 @@ def _validate_threshold(metric: str, raw: Any) -> MetricThreshold:
     min_denominator = raw.get("min_denominator", 1)
     if isinstance(min_denominator, bool) or not isinstance(min_denominator, (int, float)):
         raise ValueError(f"thresholds[{metric}].min_denominator must be a non-negative integer")
-    if isinstance(min_denominator, float) and not min_denominator.is_integer():
-        raise ValueError(f"thresholds[{metric}].min_denominator must be a non-negative integer")
+    if isinstance(min_denominator, float):
+        if not math.isfinite(min_denominator) or not min_denominator.is_integer():
+            raise ValueError(f"thresholds[{metric}].min_denominator must be a non-negative integer")
     min_denominator = int(min_denominator)
     if min_denominator < 0:
         raise ValueError(f"thresholds[{metric}].min_denominator must be a non-negative integer")
     min_coverage = raw.get("min_coverage", 0.0)
     if isinstance(min_coverage, bool) or not isinstance(min_coverage, (int, float)):
         raise ValueError(f"thresholds[{metric}].min_coverage must be a number between 0 and 1")
-    if not (0 <= float(min_coverage) <= 1):
-        raise ValueError(f"thresholds[{metric}].min_coverage must be a number between 0 and 1")
-    return MetricThreshold(min_denominator=min_denominator, min_coverage=float(min_coverage))
-    
+    try:
+        min_coverage_f = float(min_coverage)
+    except (OverflowError, ValueError):
+        raise ValueError(f"thresholds[{metric}].min_coverage must be a finite number between 0 and 1")
+    if not math.isfinite(min_coverage_f) or not (0 <= min_coverage_f <= 1):
+        raise ValueError(f"thresholds[{metric}].min_coverage must be a finite number between 0 and 1")
+    return MetricThreshold(min_denominator=min_denominator, min_coverage=min_coverage_f)
+
 
 def _profile_from_request(
     weights: dict[str, float] | None,

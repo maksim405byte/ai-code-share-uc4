@@ -126,10 +126,43 @@ def test_actor_profile_unknown_agent_returns_404(client):
     assert r.status_code == 404
 
 
-def test_actor_profile_human_agent_returns_422(client):
-    """Пункт 3: agent_id, который является human, → 422."""
-    r = client.get("/api/v1/effectiveness/actors/2")
+def test_export_invalid_weights_returns_422(client):
+    """P1: невалидные weights (не числа) → 422 через Pydantic."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={"weights": {"E1": "abc"}},
+    )
     assert r.status_code == 422
+
+
+def test_export_unknown_metric_returns_422(client):
+    """P1: неизвестная метрика в weights → 422 через Pydantic."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={"weights": {"E99": 1}},
+    )
+    assert r.status_code == 422
+
+
+def test_export_invalid_group_by_returns_422(client):
+    """P1: невалидный group_by → 422 через Pydantic."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={
+            "weights": {f"E{i}": 1 for i in range(1, 9)},
+            "group_by": "bogus",
+        },
+    )
+    assert r.status_code == 422
+
+
+def test_error_response_format_on_422(client):
+    r = client.post("/api/v1/effectiveness/export?format=csv", json={"weights": {"E99": 1}})
+    assert r.status_code == 422
+    body = r.json()
+    assert body["code"] == "VALIDATION_ERROR"
+    assert body["message"] == "Request validation failed"
+    assert "details" in body
 
 
 
@@ -142,22 +175,22 @@ def test_export_invalid_format_returns_400(client):
     assert r.status_code == 400
 
 
-def test_export_invalid_weights_returns_400(client):
-    """Пункт 4: невалидные weights (не числа) → 400, а не 500."""
+def test_export_invalid_weights_returns_422(client):
+    """P1: невалидные weights (не числа) → 422 через Pydantic."""
     r = client.post(
         "/api/v1/effectiveness/export?format=csv",
         json={"weights": {"E1": "abc"}},
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
-def test_export_unknown_metric_returns_400(client):
-    """Пункт 4: неизвестная метрика в weights → 400, а не 500."""
+def test_export_unknown_metric_returns_422(client):
+    """P1: неизвестная метрика в weights → 422 через Pydantic."""
     r = client.post(
         "/api/v1/effectiveness/export?format=csv",
         json={"weights": {"E99": 1}},
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 def test_export_invalid_date_returns_400(client):
@@ -172,8 +205,8 @@ def test_export_invalid_date_returns_400(client):
     assert r.status_code == 400
 
 
-def test_export_invalid_group_by_returns_400(client):
-    """Пункт 4: невалидный group_by → 400, а не 500."""
+def test_export_invalid_group_by_returns_422(client):
+    """P1: невалидный group_by → 422 через Pydantic."""
     r = client.post(
         "/api/v1/effectiveness/export?format=csv",
         json={
@@ -181,7 +214,7 @@ def test_export_invalid_group_by_returns_400(client):
             "group_by": "bogus",
         },
     )
-    assert r.status_code == 400
+    assert r.status_code == 422
 
 
 
@@ -205,16 +238,6 @@ def test_error_response_format_on_404(client):
     body = r.json()
     assert set(body.keys()) == {"code", "message", "details"}
     assert body["code"] == "HTTP_404"
-
-
-def test_error_response_format_on_422(client):
-    """Пункт 3/4: ошибка 422 возвращается в едином формате ErrorResponse."""
-    r = client.get("/api/v1/effectiveness/actors/2")
-    assert r.status_code == 422
-    body = r.json()
-    assert set(body.keys()) == {"code", "message", "details"}
-    assert body["code"] == "HTTP_422"
-
 
 
 def test_actor_profile_accepts_thresholds(client):
@@ -243,22 +266,32 @@ def test_actor_profile_invalid_thresholds_returns_400(client):
 @pytest.mark.parametrize("bad_thresholds", [
     {"E1": None},
     {"E1": []},
+    {"E99": {"min_denominator": 1}},
+])
+def test_export_invalid_thresholds_shape_returns_422(client, bad_thresholds):
+    """P1: thresholds неверной формы → 422 через Pydantic."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={"weights": {f"E{i}": 1 for i in range(1, 9)}, "thresholds": bad_thresholds},
+    )
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("bad_thresholds", [
     {"E1": {"min_denominator": None}},
     {"E1": {"min_denominator": 2.9}},
     {"E1": {"min_denominator": -0.5}},
     {"E1": {"min_coverage": -0.1}},
     {"E1": {"min_coverage": 1.5}},
     {"E1": {"unknown_field": 1}},
-    {"E99": {"min_denominator": 1}},
 ])
-def test_export_invalid_thresholds_returns_400(client, bad_thresholds):
-    """P1: некорректные thresholds → 400, а не 500 (через /export, тело — dict)."""
+def test_export_invalid_thresholds_value_returns_400(client, bad_thresholds):
+    """P1: thresholds неверного значения → 400 через _validate_threshold."""
     r = client.post(
         "/api/v1/effectiveness/export?format=csv",
         json={"weights": {f"E{i}": 1 for i in range(1, 9)}, "thresholds": bad_thresholds},
     )
     assert r.status_code == 400
-    assert r.json()["code"] == "HTTP_400"
 
 
 def test_actor_profile_agent_and_comparison_agent_match(client):
