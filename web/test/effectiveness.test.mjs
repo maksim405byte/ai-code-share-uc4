@@ -123,3 +123,41 @@ test('малый срез скрывает балл и поясняет поро
   assert.equal(row.score, null)
   assert.deepEqual(row.reasons, ['MR: 3 из 5', 'Треды: 4 из 5', 'SAST: 4 из 5'])
 })
+
+function singleMetric(code, mrCount, threads) {
+  const weights = defaults.map((_, i) => (i + 1 === code ? 1 : 0))
+  const metrics = Object.fromEntries(
+    weights.map((weight, i) => [
+      'E' + (i + 1),
+      {
+        value: weight ? 0.5 : null,
+        denominator: i === 3 ? threads : i === 4 ? 1 : mrCount,
+        coverage: {},
+        reasons: [],
+        contribution: weight * 50,
+      },
+    ]),
+  )
+  return summary({ mr_count: mrCount, metrics, score: 50 }, 'QA', {
+    ...params,
+    weights,
+  })
+}
+
+test('только E1: отсутствие тредов и проверок не скрывает балл', () => {
+  const row = singleMetric(1, 5, 0)
+  assert.equal(row.score, 50)
+  assert.deepEqual(row.reasons, [])
+  assert.equal(row.contributions[7], 0)
+})
+
+test('только E4: минимум MR не применяется', () => {
+  assert.equal(singleMetric(4, 1, 5).score, 50)
+})
+
+test('только E5: порог учитывает все подходящие треды, включая открытые', () => {
+  const row = singleMetric(5, 1, 4)
+  assert.equal(row.score, null)
+  assert.deepEqual(row.reasons, ['Треды: 4 из 5'])
+  assert.equal(singleMetric(5, 1, 5).score, 50)
+})
