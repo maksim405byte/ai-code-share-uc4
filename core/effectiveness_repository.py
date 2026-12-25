@@ -129,6 +129,7 @@ def _read_discussions(
         notes_by_thread[discussion_id].append(DiscussionNote(
             system=bool(row["is_system"]), resolvable=bool(row["resolvable"]), resolved=bool(row["resolved"]),
             resolved_by=resolved_by if resolved_by in known_actors else None,
+            note_id=note_id,
         ))
         note_ids.add(note_id)
 
@@ -159,7 +160,9 @@ def _read_pipelines(conn: sqlite3.Connection, keys: dict[int, MRKey]) -> tuple[P
             run_seq = row["run_seq"]
             if type(run_seq) is not int or run_seq < 1:
                 raise ValueError(f"Invalid run_seq in v_pipeline_facts for MR {key!r}: {run_seq!r}")
-            results.append(PipelineResult(key, row["lint_status"], row["test_status"], row["sast_status"]))
+            results.append(PipelineResult(
+                key, row["lint_status"], row["test_status"], row["sast_status"], run_seq=run_seq,
+            ))
     missing = set(keys.values()) - seen
     if missing:
         raise ValueError(f"v_pipeline_facts is missing a row for MR {min(missing)!r}")

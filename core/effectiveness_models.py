@@ -78,10 +78,13 @@ class DiscussionNote:
     resolvable: bool
     resolved: bool
     resolved_by: int | None = None
+    note_id: int | None = None
 
     def __post_init__(self) -> None:
         if self.resolved_by is not None and type(self.resolved_by) is not int:
             raise ValueError("resolved_by must be an integer or None")
+        if self.note_id is not None and type(self.note_id) is not int:
+            raise ValueError("note_id must be an integer or None")
         for name, value in (("system", self.system), ("resolvable", self.resolvable), ("resolved", self.resolved)):
             if type(value) is not bool:
                 raise ValueError(f"{name} must be a boolean")
@@ -117,9 +120,12 @@ class PipelineResult:
     lint: CheckStatusInput = "missing"
     tests: CheckStatusInput = "missing"
     sast: CheckStatusInput = "missing"
+    run_seq: int | None = None
 
     def __post_init__(self) -> None:
         _validate_mr_key(self.mr_key)
+        if self.run_seq is not None and (type(self.run_seq) is not int or self.run_seq < 1):
+            raise ValueError("run_seq must be a positive integer or None")
         for name, status in (("lint", self.lint), ("tests", self.tests), ("sast", self.sast)):
             if status in _MISSING_STATUSES:
                 object.__setattr__(self, name, "missing")
