@@ -3,7 +3,7 @@ import math
 from datetime import datetime
 from typing import Any
 
-from core.effectiveness import compute_effectiveness
+from core.effectiveness import compute_effectiveness, explain_effectiveness
 from core.effectiveness_models import (
     EffectivenessMR,
     EffectivenessScope,
@@ -23,8 +23,8 @@ from core.scoring import (
 )
 
 DEFAULT_WEIGHTS: dict[str, float] = {
-    "E1": 20, "E2": 15, "E3": 10, "E4": 15,
-    "E5": 15, "E6": 8, "E7": 12, "E8": 5,
+    "E1": 15, "E2": 10, "E3": 5, "E4": 20,
+    "E5": 20, "E6": 10, "E7": 15, "E8": 5,
 }
 
 
@@ -303,3 +303,32 @@ def _matches(mr: EffectivenessMR, scope: EffectivenessScope) -> bool:
     if scope.roles is not None and mr.role not in scope.roles:
         return False
     return True 
+
+    from core.effectiveness import explain_effectiveness
+
+
+def get_explain_metric(
+    snapshot: EffectivenessSnapshot,
+    *,
+    metric: str,
+    group_by: str | None = None,
+    created_from: str | None = None,
+    created_to: str | None = None,
+    project_ids: list[int] | None = None,
+    author_ids: list[int | None] | None = None,
+    actor_types: list[str] | None = None,
+    roles: list[str | None] | None = None,
+) -> dict[str, Any]:
+    scope = _scope(
+        created_from=created_from, created_to=created_to,
+        project_ids=project_ids, author_ids=author_ids,
+        actor_types=actor_types, roles=roles,
+    )
+    return explain_effectiveness(
+        snapshot.mrs,
+        metric=metric,
+        discussions=snapshot.discussions,
+        pipelines=snapshot.pipelines,
+        scope=scope,
+        group_by=group_by,
+    )

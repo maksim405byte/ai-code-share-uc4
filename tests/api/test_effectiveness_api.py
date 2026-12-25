@@ -300,3 +300,64 @@ def test_actor_profile_agent_and_comparison_agent_match(client):
     assert r.status_code == 200
     data = r.json()
     assert data["agent"]["mr_count"] == data["comparison"]["agent"]["mr_count"]
+
+
+def test_default_weights_profile():
+    """П.1: DEFAULT_WEIGHTS совпадает с профилем У5/У4."""
+    from api.services.effectiveness_service import DEFAULT_WEIGHTS
+    assert DEFAULT_WEIGHTS == {
+        "E1": 15, "E2": 10, "E3": 5, "E4": 20,
+        "E5": 20, "E6": 10, "E7": 15, "E8": 5,
+    }
+
+
+def test_score_text_plain_returns_422(client):
+    r = client.post(
+        "/api/v1/effectiveness/score",
+        content=b"abc",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert r.status_code == 422
+    assert r.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_export_text_plain_returns_422(client):
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        content=b"abc",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert r.status_code == 422
+    assert r.json()["code"] == "VALIDATION_ERROR"
+
+
+
+def test_export_json_includes_weights_and_thresholds(client):
+    """П.3: JSON-экспорт сохраняет применённые веса, пороги и профиль."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=json",
+        json={
+            "weights": {f"E{i}": 1 for i in range(1, 9)},
+            "thresholds": {"E1": {"min_denominator": 5}},
+            "name": "test-profile",
+            "group_by": "actor_type",
+        },
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["weights"] == {f"E{i}": 1 for i in range(1, 9)}
+    assert data["thresholds"] == {"E1": {"min_denominator": 5}}
+    assert data["profile"] == "test-profile"
+    assert data["group_by"] == "actor_type"
+
+
+def test_export_csv_includes_reasons_column(client):
+    """П.3: CSV-экспорт содержит колонку reasons и meta-строку."""
+    r = client.post(
+        "/api/v1/effectiveness/export?format=csv",
+        json={"weights": {f"E{i}": 1 for i in range(1, 9)}, "group_by": "actor_type"},
+    )
+    assert r.status_code == 200
+    lines = r.text.splitlines()
+    assert "reasons" in lines[0]
+    assert any(line.startswith("meta,") for line in lines)

@@ -13,6 +13,15 @@ from core.effectiveness_repository import EffectivenessSnapshot
 router = APIRouter(tags=["export"])
 
 
+def _reasons(cell: dict) -> str:
+    """Собрать коды причин из metrics[*].reasons в строку через запятую."""
+    codes: list[str] = []
+    for metric, m in (cell.get("metrics") or {}).items():
+        for r in m.get("reasons") or []:
+            codes.append(f"{metric}:{r.get('code')}")
+    return ",".join(codes)
+
+
 @router.post("/effectiveness/export")
 def export_effectiveness(
     body: ScoreRequest,
@@ -42,24 +51,45 @@ def export_effectiveness(
     fname = f"effectiveness_{body.group_by}"
 
     if format == "json":
+        payload = {
+            "weights": body.weights,
+            "thresholds": body.thresholds,
+            "profile": body.name,
+            "group_by": body.group_by,
+            **data,
+        }
         return Response(
-            content=json.dumps(data, ensure_ascii=False, indent=2),
+            content=json.dumps(payload, ensure_ascii=False, indent=2),
             media_type="application/json",
             headers={"Content-Disposition": f'attachment; filename="{fname}.json"'},
         )
 
+    header = ["group", "score", "mr_count"] + [f"E{i}" for i in range(1, 9)] + ["reasons"]
+
     if format == "csv":
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["group", "score", "mr_count"] + [f"E{i}" for i in range(1, 9)])
+        w.writerow(header)
         totals = data["totals"]
-        w.writerow(["total", totals["score"], totals["mr_count"]] + [
-            totals["metrics"][f"E{i}"]["value"] for i in range(1, 9)
-        ])
+        w.writerow(
+            ["total", totals["score"], totals["mr_count"]]
+            + [totals["metrics"][f"E{i}"]["value"] for i in range(1, 9)]
+            + [_reasons(totals)]
+        )
         for g in data["groups"]:
-            w.writerow([g["key"], g["score"]["score"], g["score"]["mr_count"]] + [
-                g["score"]["metrics"][f"E{i}"]["value"] for i in range(1, 9)
-            ])
+            w.writerow(
+                [g["key"], g["score"]["score"], g["score"]["mr_count"]]
+                + [g["score"]["metrics"][f"E{i}"]["value"] for i in range(1, 9)]
+                + [_reasons(g["score"])]
+            )
+        w.writerow([])
+        w.writerow([
+            "meta",
+            json.dumps(body.weights, ensure_ascii=False),
+            json.dumps(body.thresholds, ensure_ascii=False),
+            body.name or "",
+            body.group_by,
+        ])
         return Response(
             content=buf.getvalue(),
             media_type="text/csv; charset=utf-8",
@@ -70,15 +100,27 @@ def export_effectiveness(
     wb = Workbook()
     ws = wb.active
     ws.title = "effectiveness"
-    ws.append(["group", "score", "mr_count"] + [f"E{i}" for i in range(1, 9)])
+    ws.append(header)
     totals = data["totals"]
-    ws.append(["total", totals["score"], totals["mr_count"]] + [
-        totals["metrics"][f"E{i}"]["value"] for i in range(1, 9)
-    ])
+    ws.append(
+        ["total", totals["score"], totals["mr_count"]]
+        + [totals["metrics"][f"E{i}"]["value"] for i in range(1, 9)]
+        + [_reasons(totals)]
+    )
     for g in data["groups"]:
-        ws.append([str(g["key"]), g["score"]["score"], g["score"]["mr_count"]] + [
-            g["score"]["metrics"][f"E{i}"]["value"] for i in range(1, 9)
-        ])
+        ws.append(
+            [str(g["key"]), g["score"]["score"], g["score"]["mr_count"]]
+            + [g["score"]["metrics"][f"E{i}"]["value"] for i in range(1, 9)]
+            + [_reasons(g["score"])]
+        )
+    ws.append([])
+    ws.append([
+        "meta",
+        json.dumps(body.weights, ensure_ascii=False),
+        json.dumps(body.thresholds, ensure_ascii=False),
+        body.name or "",
+        body.group_by,
+    ])
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)

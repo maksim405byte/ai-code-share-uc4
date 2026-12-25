@@ -571,6 +571,108 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/effectiveness/explain/metric/{metric}:
+    get:
+      tags:
+      - effectiveness
+      summary: Детализация по метрике E1–E8 (UC-3, У2)
+      operationId: get_explain_metric
+      parameters:
+      - name: metric
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [E1, E2, E3, E4, E5, E6, E7, E8]
+          title: Metric
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            enum: [author, actor_type, role, project]
+          - type: 'null'
+          title: Group By
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+      - name: project_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+      - name: author_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: integer
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Author Ids
+      - name: actor_types
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Actor Types
+      - name: roles
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivenessTraceReport'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/effectiveness/export:
     post:
       tags:
@@ -1567,3 +1669,350 @@ components:
       required:
       - actors
       title: ActorsResponse
+
+  /api/v1/effectiveness/explain/metric/{metric}:
+    get:
+      tags:
+      - effectiveness
+      summary: Детализация по метрике E1–E8 (UC-3, У2)
+      operationId: get_explain_metric
+      parameters:
+      - name: metric
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [E1, E2, E3, E4, E5, E6, E7, E8]
+          title: Metric
+      - name: group_by
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            enum: [author, actor_type, role, project]
+          - type: 'null'
+          title: Group By
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created From
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created To
+      - name: project_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: integer
+            type: array
+          - type: 'null'
+          title: Project Ids
+      - name: author_ids
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: integer
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Author Ids
+      - name: actor_types
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Actor Types
+      - name: roles
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - items:
+              anyOf:
+              - type: string
+              - type: 'null'
+            type: array
+          - type: 'null'
+          title: Roles
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectivenessTraceReport'
+        '400':
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    EffectivenessTraceTotals:
+      properties:
+        mr_count:
+          type: integer
+          title: Mr Count
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        numerator:
+          type: integer
+          title: Numerator
+        denominator:
+          type: integer
+          title: Denominator
+        coverage:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Coverage
+      type: object
+      required:
+      - mr_count
+      - value
+      - numerator
+      - denominator
+      - coverage
+      title: EffectivenessTraceTotals
+    EffectivenessTraceGroup:
+      properties:
+        key:
+          anyOf:
+          - type: integer
+          - type: string
+          - type: object
+          - type: 'null'
+          title: Key
+        mr_count:
+          type: integer
+          title: Mr Count
+        value:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Value
+        numerator:
+          type: integer
+          title: Numerator
+        denominator:
+          type: integer
+          title: Denominator
+        coverage:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Coverage
+      type: object
+      required:
+      - key
+      - mr_count
+      - value
+      - numerator
+      - denominator
+      - coverage
+      title: EffectivenessTraceGroup
+    EffectivenessTraceNote:
+      properties:
+        note_id:
+          type: string
+          title: Note Id
+        system:
+          type: boolean
+          title: System
+        resolvable:
+          type: boolean
+          title: Resolvable
+        resolved:
+          type: boolean
+          title: Resolved
+        resolved_by:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Resolved By
+      type: object
+      required:
+      - note_id
+      - system
+      - resolvable
+      - resolved
+      - resolved_by
+      title: EffectivenessTraceNote
+    EffectivenessTraceRow:
+      properties:
+        kind:
+          type: string
+          enum: [mr, thread, check]
+          title: Kind
+        project_id:
+          type: integer
+          title: Project Id
+        iid:
+          type: integer
+          title: Iid
+        group_key:
+          anyOf:
+          - type: integer
+          - type: string
+          - type: object
+          - type: 'null'
+          title: Group Key
+        author_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Author Id
+        actor_type:
+          type: string
+          enum: [ai_agent, human, unknown]
+          title: Actor Type
+        role:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Role
+        status:
+          type: string
+          title: Status
+        numerator_contribution:
+          type: integer
+          title: Numerator Contribution
+        denominator_contribution:
+          type: integer
+          title: Denominator Contribution
+        coverage:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Coverage
+        created_at:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Created At
+        release_tag:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Release Tag
+        discussion_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Discussion Id
+        individual_note:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Individual Note
+        exclusion_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Exclusion Reason
+        resolver_status:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolver Status
+        resolved_by:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Resolved By
+        notes:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/EffectivenessTraceNote'
+            type: array
+          - type: 'null'
+          title: Notes
+        check:
+          anyOf:
+          - type: string
+            enum: [lint, tests, sast]
+          - type: 'null'
+          title: Check
+        has_pipeline:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Has Pipeline
+        run_seq:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Run Seq
+      type: object
+      required:
+      - kind
+      - project_id
+      - iid
+      - group_key
+      - author_id
+      - actor_type
+      - role
+      - status
+      - numerator_contribution
+      - denominator_contribution
+      - coverage
+      title: EffectivenessTraceRow
+    EffectivenessTraceReport:
+      properties:
+        metric:
+          type: string
+          enum: [E1, E2, E3, E4, E5, E6, E7, E8]
+          title: Metric
+        group_by:
+          anyOf:
+          - type: string
+            enum: [author, actor_type, role, project]
+          - type: 'null'
+          title: Group By
+        totals:
+          $ref: '#/components/schemas/EffectivenessTraceTotals'
+        groups:
+          items:
+            $ref: '#/components/schemas/EffectivenessTraceGroup'
+          type: array
+          title: Groups
+        rows:
+          items:
+            $ref: '#/components/schemas/EffectivenessTraceRow'
+          type: array
+          title: Rows
+      type: object
+      required:
+      - metric
+      - group_by
+      - totals
+      - groups
+      - rows
+      title: EffectivenessTraceReport

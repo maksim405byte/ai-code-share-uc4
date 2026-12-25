@@ -150,3 +150,27 @@ def explain(
         )
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@router.get("/effectiveness/explain/metric/{metric}", response_model=dict)
+def explain_metric(
+    metric: str,
+    group_by: str | None = Query(None),
+    created_from: str | None = None,
+    created_to: str | None = None,
+    project_ids: list[int] | None = Query(None),
+    author_ids: list[int | None] | None = Query(None),
+    actor_types: list[str] | None = Query(None),
+    roles: list[str | None] | None = Query(None),
+    snapshot: EffectivenessSnapshot = Depends(get_effectiveness_snapshot),
+):
+    _validate_group_by(group_by)
+    try:
+        return svc.get_explain_metric(
+            snapshot, metric=metric, group_by=group_by,
+            created_from=created_from, created_to=created_to,
+            project_ids=project_ids, author_ids=author_ids,
+            actor_types=actor_types, roles=roles,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
