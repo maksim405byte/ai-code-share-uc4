@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import sys
 from collections import defaultdict
 from datetime import datetime
 from math import isfinite
@@ -197,21 +198,32 @@ def _finish(raw: dict) -> dict:
     return result
 
 
-# Предлагаемый У5 профиль для независимых проверок. Не является утверждённым
-# методическим решением команды; до утверждения должен быть конфигурируемым.
-PROPOSED_WEIGHTS = {"E1": 15, "E2": 10, "E3": 5, "E4": 20, "E5": 20, "E6": 10, "E7": 15, "E8": 5}
+# Профиль весов У5 по умолчанию для независимых проверок.
+# Не является утверждённым методическим решением: см. docs/score-weight-rationale.md.
+# Переопределяется параметром weights.
+DEFAULT_WEIGHTS = {"E1": 15, "E2": 10, "E3": 5, "E4": 20, "E5": 20, "E6": 10, "E7": 15, "E8": 5}
 
 
 def score(group: dict, weights: dict | None = None, *, min_mrs: int = 5,
           min_threads: int = 5, min_check_runs: int = 5) -> dict:
-    weights = dict(weights or PROPOSED_WEIGHTS)
+    weights = dict(DEFAULT_WEIGHTS if weights is None else weights)
     if set(weights) - set(group["metrics"]):
         raise ValueError("Неизвестная метрика в весах")
-    if any(not isinstance(w, (int, float)) or not isfinite(w) or w < 0 for w in weights.values()):
+    if any(
+        type(w) not in (int, float) or w < 0 or w > sys.float_info.max or not isfinite(w)
+        for w in weights.values()
+    ):
         raise ValueError("Веса должны быть конечными неотрицательными числами")
-    if sum(weights.values()) <= 0:
+    total_weight = sum(weights.values())
+    if total_weight <= 0:
         raise ValueError("Сумма весов должна быть больше нуля")
-    if group["mr_total"] < min_mrs or group["threads"] < min_threads:
+    # Пороги применяются только к метрикам с положительным весом: метрика с
+    # нулевым весом не участвует в score и не должна блокировать расчёт.
+    mr_weight = sum(weights.get(code, 0) for code in ("E1", "E2", "E3"))
+    thread_weight = sum(weights.get(code, 0) for code in ("E4", "E5"))
+    if (mr_weight > 0 and group["mr_total"] < min_mrs) or (
+        thread_weight > 0 and group["threads"] < min_threads
+    ):
         return {"value": None, "reason": "insufficient_sample", "weights": weights}
     for code, prefix in (("E6", "lint"), ("E7", "tests"), ("E8", "sast")):
         if weights.get(code, 0) > 0:
@@ -224,8 +236,11 @@ def score(group: dict, weights: dict | None = None, *, min_mrs: int = 5,
     contributions = {}
     for code, metric in group["metrics"].items():
         weight = weights.get(code, 0)
+        if weight == 0:
+            contributions[code] = 0.0
+            continue
         value = metric["value"]
         quality = (100 - value) if code in ("E3", "E4") else value
-        contributions[code] = weight * quality / sum(weights.values())
+        contributions[code] = weight * quality / total_weight
     return {"value": round(sum(contributions.values()), 8),
             "contributions": contributions, "weights": weights}
